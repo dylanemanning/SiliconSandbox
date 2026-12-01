@@ -1,8 +1,15 @@
-// WorldBackups.cs — file-level backups of world saves (PR-2, SR-2.1 to SR-2.3).
+// WorldBackups.cs — file-level backups of world saves (PR-2, SR-2.1 to SR-2.4;
+// NFR-7 autosave backups).
 //
 // A backup is a byte-for-byte copy of a world's save file at one moment, kept in
 //   <Worlds>/Backups/<sanitized world name>/<UTC yyyyMMdd-HHmmss-fff>_<kind>.json
-// Because it is the same format as the save, restoring is a copy back.
+// Because it is the same format as the save, restoring is a copy back. The one
+// exception: if the world was renamed after the backup was taken, the restored
+// copy gets the world's current name, so the save still matches its file.
+//
+// A world made by branching from a backup (SR-2.4) records where it came from in
+//   <Worlds>/Backups/<sanitized world name>/branch-info.json
+// That file is not a backup: List() and the other operations ignore it.
 //
 // Every operation returns a BackupResult with a readable Error instead of
 // throwing, so menus can show the message directly (TC-2.2.3).
@@ -23,7 +30,17 @@ public enum BackupKind
 {
     Manual,   // Create Backup button
     Open,     // taken automatically when a world finishes loading
-    Restore   // the current save, taken automatically just before a restore
+    Restore,  // the current save, taken automatically just before a restore
+    Auto      // taken every few minutes while a world is open (NFR-7)
+}
+
+// Where a branched world came from (SR-2.4, TC-2.4.3).
+public sealed class BranchInfo
+{
+    public string SourceWorld { get; internal set; }
+    public string SourceBackupId { get; internal set; }
+    public DateTime SourceBackupUtc { get; internal set; }
+    public DateTime BranchedUtc { get; internal set; }
 }
 
 public sealed class BackupInfo
@@ -72,10 +89,25 @@ public static class WorldBackups
     // Manual and restore backups are never deleted automatically.
     public const int MaxOpenBackups = 10;
 
+    // NFR-7: while a world is open it is backed up every AutoBackupIntervalSeconds
+    // (WorldSaveSystem runs the timer). Autosave backups older than
+    // AutoBackupMaxAgeMinutes are deleted, but the newest AutoBackupsAlwaysKept
+    // are always kept, however old they are.
+    public const float AutoBackupIntervalSeconds = 5f * 60f;
+    public const int AutoBackupMaxAgeMinutes = 20;
+    public const int AutoBackupsAlwaysKept = 4;
+
+    // Same limit as MenuTraversal.MaxWorldNameCharacters (PR #151). Keep in step.
+    public const int MaxWorldNameLength = 20;
+
     private const string BackupFolderName = "Backups";
+    private const string BranchInfoFileName = "branch-info.json";
     private const string TimestampFormat = "yyyyMMdd-HHmmss-fff";
     private static readonly Regex IdPattern =
-        new Regex(@"^(\d{8}-\d{6}-\d{3})_(manual|open|restore)$", RegexOptions.CultureInvariant);
+        new Regex(@"^(\d{8}-\d{6}-\d{3})_(manual|open|restore|auto)$", RegexOptions.CultureInvariant);
+    // The top-level "worldName": "..." pair JsonUtility writes (escapes allowed).
+    private static readonly Regex WorldNameField =
+        new Regex("(\"worldName\"\\s*:\\s*\")(?:[^\"\\\\]|\\\\.)*\"", RegexOptions.CultureInvariant);
 
     private static string worldsRootOverride;
 
@@ -157,11 +189,44 @@ public static class WorldBackups
         return result;
     }
 
+    // NFR-7 autosave backup. WorldSaveSystem calls this on its timer, right after
+    // saving. Skipped when nothing changed since the newest autosave backup.
+    // Then deletes autosave backups older than AutoBackupMaxAgeMinutes, always
+    // keeping the newest AutoBackupsAlwaysKept. Other kinds are never touched.
+    public static BackupResult CreateAutoBackup(string worldName)
+    {
+        if (string.IsNullOrWhiteSpace(worldName)) return BackupResult.Fail("No world name was given.");
+
+        string savePath = GetSavePath(worldName);
+        if (!File.Exists(savePath)) return BackupResult.NotNeeded();
+
+        BackupResult result;
+        try
+        {
+            BackupInfo newestAuto = List(worldName, readContents: false).Find(b => b.Kind == BackupKind.Auto);
+            result = newestAuto != null && FilesEqual(savePath, newestAuto.FilePath)
+                ? BackupResult.NotNeeded()
+                : Create(worldName, BackupKind.Auto);
+        }
+        catch (Exception exception)
+        {
+            return BackupResult.Fail($"Could not check the backups of '{worldName}': {exception.Message}");
+        }
+
+        if (result.Success) PruneAutoBackups(worldName);
+        return result;
+    }
+
     // ---- List ----------------------------------------------------------------
 
     // Every backup of the world, newest first. Unreadable backups are included
     // with IsValid false. A world with no backups gives an empty list.
-    public static List<BackupInfo> List(string worldName)
+    public static List<BackupInfo> List(string worldName) => List(worldName, readContents: true);
+
+    // Number of backups the world has, without opening any of them.
+    public static int Count(string worldName) => List(worldName, readContents: false).Count;
+
+    private static List<BackupInfo> List(string worldName, bool readContents)
     {
         var backups = new List<BackupInfo>();
         if (string.IsNullOrWhiteSpace(worldName)) return backups;
@@ -172,7 +237,7 @@ public static class WorldBackups
         foreach (string path in Directory.GetFiles(folder, "*.json"))
         {
             if (!TryParseId(Path.GetFileNameWithoutExtension(path), out _, out _)) continue;
-            backups.Add(Describe(worldName, path, readContents: true));
+            backups.Add(Describe(worldName, path, readContents));
         }
 
         backups.Sort((a, b) => string.CompareOrdinal(b.Id, a.Id));
@@ -196,9 +261,19 @@ public static class WorldBackups
         if (!File.Exists(backupPath))
             return BackupResult.Fail($"The backup from {DescribeTime(backupId)} could not be found. It may have been deleted.");
 
-        string problem = CheckSaveFile(backupPath, out _, out _);
+        string problem = CheckSaveFile(backupPath, out _, out _, out string savedName);
         if (problem != null)
             return BackupResult.Fail($"The backup from {DescribeTime(backupId)} can't be restored: {problem}");
+
+        // A world renamed since this backup was taken: give the copy the world's
+        // current name, or the save would no longer match its own file name.
+        string renamedContents = null;
+        if (!string.Equals(savedName, worldName.Trim(), StringComparison.Ordinal))
+        {
+            renamedContents = WithWorldName(File.ReadAllText(backupPath), worldName.Trim());
+            if (renamedContents == null)
+                return BackupResult.Fail($"The backup from {DescribeTime(backupId)} can't be restored: its world name could not be updated.");
+        }
 
         BackupInfo safetyBackup = null;
         string savePath = GetSavePath(worldName);
@@ -213,7 +288,8 @@ public static class WorldBackups
         try
         {
             Directory.CreateDirectory(WorldsRoot);
-            File.Copy(backupPath, savePath, true);
+            if (renamedContents == null) File.Copy(backupPath, savePath, true);
+            else WriteAllTextSafely(savePath, renamedContents, overwrite: true);
         }
         catch (Exception exception)
         {
@@ -265,7 +341,231 @@ public static class WorldBackups
         }
     }
 
+    // ---- Branch (SR-2.4) -----------------------------------------------------
+
+    // Makes a new world from a backup. The original world and all its backups
+    // are left exactly as they were (TC-2.4.2). The new world remembers where it
+    // came from (GetBranchInfo, TC-2.4.3). Result.Backup is the backup used.
+    public static BackupResult Branch(string worldName, string backupId, string newWorldName)
+    {
+        if (string.IsNullOrWhiteSpace(worldName)) return BackupResult.Fail("No world name was given.");
+        if (!TryParseId(backupId, out _, out _)) return BackupResult.Fail($"'{backupId}' is not a valid backup id.");
+
+        string nameProblem = CheckNewWorldName(newWorldName);
+        if (nameProblem != null) return BackupResult.Fail(nameProblem);
+        newWorldName = newWorldName.Trim();
+
+        string backupPath = Path.Combine(GetBackupFolder(worldName), backupId + ".json");
+        if (!File.Exists(backupPath))
+            return BackupResult.Fail($"The backup from {DescribeTime(backupId)} could not be found. It may have been deleted.");
+
+        string problem = CheckSaveFile(backupPath, out _, out _, out _);
+        if (problem != null)
+            return BackupResult.Fail($"The backup from {DescribeTime(backupId)} can't be branched: {problem}");
+
+        try
+        {
+            string contents = WithWorldName(File.ReadAllText(backupPath), newWorldName);
+            if (contents == null)
+                return BackupResult.Fail($"The backup from {DescribeTime(backupId)} can't be branched: its world name could not be updated.");
+
+            Directory.CreateDirectory(WorldsRoot);
+            WriteAllTextSafely(GetSavePath(newWorldName), contents, overwrite: false);
+
+            // A leftover folder from a deleted world of the same name must not
+            // show up as this world's history.
+            string newFolder = GetBackupFolder(newWorldName);
+            if (Directory.Exists(newFolder)) Directory.Delete(newFolder, true);
+            Directory.CreateDirectory(newFolder);
+
+            var record = new BranchRecord
+            {
+                sourceWorld = worldName.Trim(),
+                sourceBackupId = backupId,
+                branchedUtc = TruncateToMilliseconds(UtcNow()).ToString(TimestampFormat, CultureInfo.InvariantCulture)
+            };
+            File.WriteAllText(Path.Combine(newFolder, BranchInfoFileName), JsonUtility.ToJson(record, true));
+        }
+        catch (Exception exception)
+        {
+            return BackupResult.Fail($"Could not create '{newWorldName}': {exception.Message}");
+        }
+
+        return BackupResult.Ok(Describe(worldName, backupPath, readContents: true));
+    }
+
+    // Where a branched world came from, or null for a world that wasn't branched.
+    public static BranchInfo GetBranchInfo(string worldName)
+    {
+        if (string.IsNullOrWhiteSpace(worldName)) return null;
+        string path = Path.Combine(GetBackupFolder(worldName), BranchInfoFileName);
+        if (!File.Exists(path)) return null;
+
+        try
+        {
+            BranchRecord record = JsonUtility.FromJson<BranchRecord>(File.ReadAllText(path));
+            if (record == null || string.IsNullOrWhiteSpace(record.sourceWorld)) return null;
+            TryParseId(record.sourceBackupId, out DateTime backupUtc, out _);
+            DateTime.TryParseExact(record.branchedUtc, TimestampFormat, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime branchedUtc);
+            return new BranchInfo
+            {
+                SourceWorld = record.sourceWorld,
+                SourceBackupId = record.sourceBackupId,
+                SourceBackupUtc = backupUtc,
+                BranchedUtc = branchedUtc
+            };
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // Null when newWorldName can be used for a new world, otherwise why not.
+    // Same rules as WorldSaveSystem's world names in PR #151.
+    public static string CheckNewWorldName(string newWorldName)
+    {
+        if (string.IsNullOrWhiteSpace(newWorldName)) return "Enter a name for the new world.";
+        string name = newWorldName.Trim();
+        if (name.Length > MaxWorldNameLength) return $"World names can be at most {MaxWorldNameLength} characters.";
+        foreach (char character in name)
+        {
+            if (char.IsControl(character) || Array.IndexOf(Path.GetInvalidFileNameChars(), character) >= 0)
+                return "World names cannot contain control characters or file-name symbols.";
+        }
+
+        if (File.Exists(GetSavePath(name)) || SavedWorldNameExists(name)) return "World Name Already Exists";
+        return null;
+    }
+
+    // ---- Rename --------------------------------------------------------------
+
+    // Moves a world's backups (and branch history) to follow it after a rename.
+    // Call once the save itself has been renamed (WorldSaveSystem.TryRenameWorld
+    // in PR #151). Backups keep their bytes; Restore fixes the name when used.
+    public static BackupResult MoveAll(string oldWorldName, string newWorldName)
+    {
+        if (string.IsNullOrWhiteSpace(oldWorldName) || string.IsNullOrWhiteSpace(newWorldName))
+            return BackupResult.Fail("No world name was given.");
+
+        string from = GetBackupFolder(oldWorldName);
+        string to = GetBackupFolder(newWorldName);
+        if (string.Equals(from, to, StringComparison.Ordinal) || !Directory.Exists(from)) return BackupResult.Ok();
+
+        try
+        {
+            if (!Directory.Exists(to))
+            {
+                Directory.Move(from, to);
+                return BackupResult.Ok();
+            }
+
+            foreach (string path in Directory.GetFiles(from))
+            {
+                string target = Path.Combine(to, Path.GetFileName(path));
+                if (!File.Exists(target)) File.Move(path, target);
+            }
+
+            if (Directory.GetFileSystemEntries(from).Length == 0) Directory.Delete(from);
+            return BackupResult.Ok();
+        }
+        catch (Exception exception)
+        {
+            return BackupResult.Fail($"Could not move the backups of '{oldWorldName}': {exception.Message}");
+        }
+    }
+
     // ---- Helpers -------------------------------------------------------------
+
+    // How a kind is shown in menus.
+    public static string DescribeKind(BackupKind kind)
+    {
+        switch (kind)
+        {
+            case BackupKind.Open: return "Opened";
+            case BackupKind.Restore: return "Before restore";
+            case BackupKind.Auto: return "Autosave";
+            default: return "Manual";
+        }
+    }
+
+    // The save text with its top-level worldName replaced and everything else
+    // kept exactly, including fields this version doesn't know about. Null if
+    // the field can't be found.
+    public static string WithWorldName(string saveJson, string newWorldName)
+    {
+        if (saveJson == null || newWorldName == null) return null;
+        Match match = WorldNameField.Match(saveJson);
+        if (!match.Success) return null;
+
+        // Keep the file's own spacing; only the value changes.
+        string replacement = match.Groups[1].Value + EscapeJson(newWorldName) + "\"";
+        string result = saveJson.Substring(0, match.Index) + replacement + saveJson.Substring(match.Index + match.Length);
+
+        SaveHeader header;
+        try
+        {
+            header = JsonUtility.FromJson<SaveHeader>(result);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+
+        return header != null && header.worldName == newWorldName ? result : null;
+    }
+
+    private static string EscapeJson(string value)
+    {
+        var builder = new System.Text.StringBuilder(value.Length + 8);
+        foreach (char character in value)
+        {
+            if (character == '"') builder.Append("\\\"");
+            else if (character == '\\') builder.Append("\\\\");
+            else if (character < ' ') builder.Append("\\u").Append(((int)character).ToString("x4", CultureInfo.InvariantCulture));
+            else builder.Append(character);
+        }
+
+        return builder.ToString();
+    }
+
+    // Writes through a temporary file so a failure never leaves a half-written save.
+    private static void WriteAllTextSafely(string path, string contents, bool overwrite)
+    {
+        if (!overwrite && File.Exists(path)) throw new IOException($"'{Path.GetFileName(path)}' already exists.");
+        string temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporaryPath, contents);
+            if (File.Exists(path)) File.Copy(temporaryPath, path, true);
+            else File.Move(temporaryPath, path);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+        }
+    }
+
+    private static bool SavedWorldNameExists(string name)
+    {
+        if (!Directory.Exists(WorldsRoot)) return false;
+        foreach (string path in Directory.GetFiles(WorldsRoot, "*.json"))
+        {
+            try
+            {
+                SaveHeader header = JsonUtility.FromJson<SaveHeader>(File.ReadAllText(path));
+                if (header != null && string.Equals(header.worldName?.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            catch (Exception)
+            {
+                // An unreadable file isn't a world; it can't clash with a name.
+            }
+        }
+
+        return false;
+    }
 
     // Same rule as WorldSaveSystem, so a world's save and its backup folder
     // always get the same name.
@@ -296,6 +596,7 @@ public static class WorldBackups
         {
             case "open": kind = BackupKind.Open; break;
             case "restore": kind = BackupKind.Restore; break;
+            case "auto": kind = BackupKind.Auto; break;
             default: kind = BackupKind.Manual; break;
         }
         return true;
@@ -330,7 +631,7 @@ public static class WorldBackups
 
         if (readContents)
         {
-            info.Error = CheckSaveFile(backupPath, out int blockCount, out int version);
+            info.Error = CheckSaveFile(backupPath, out int blockCount, out int version, out _);
             info.IsValid = info.Error == null;
             info.BlockCount = blockCount;
             info.SaveVersion = version;
@@ -350,14 +651,23 @@ public static class WorldBackups
         public string worldName;
         public List<WorldSaveSystem.SavedBlock> blocks;
     }
+
+    [Serializable]
+    private class BranchRecord
+    {
+        public string sourceWorld;
+        public string sourceBackupId;
+        public string branchedUtc;
+    }
 #pragma warning restore 0649
 
     // Null when the file is a save this version of the game can load, otherwise
     // a short reason. Uses the same checks WorldSaveSystem applies on load.
-    private static string CheckSaveFile(string path, out int blockCount, out int version)
+    private static string CheckSaveFile(string path, out int blockCount, out int version, out string worldName)
     {
         blockCount = 0;
         version = 0;
+        worldName = null;
 
         string json;
         try
@@ -386,6 +696,7 @@ public static class WorldBackups
 
         version = header.version;
         blockCount = header.blocks.Count;
+        worldName = header.worldName;
 
         if (header.version > WorldSaveSystem.CurrentSaveVersion)
             return $"it was made by a newer version of the game (save format {header.version}).";
@@ -411,6 +722,12 @@ public static class WorldBackups
         }
 
         return false;
+    }
+
+    private static bool FilesEqual(string pathA, string pathB)
+    {
+        if (new FileInfo(pathA).Length != new FileInfo(pathB).Length) return false;
+        return BytesEqual(File.ReadAllBytes(pathA), File.ReadAllBytes(pathB));
     }
 
     private static bool BytesEqual(byte[] a, byte[] b)
@@ -439,6 +756,27 @@ public static class WorldBackups
             catch (Exception exception)
             {
                 Debug.LogWarning($"Could not remove old backup '{backup.Id}' of '{worldName}': {exception.Message}");
+            }
+        }
+    }
+
+    private static void PruneAutoBackups(string worldName)
+    {
+        DateTime cutoff = UtcNow().AddMinutes(-AutoBackupMaxAgeMinutes);
+        int autoSeen = 0;
+        foreach (BackupInfo backup in List(worldName, readContents: false))
+        {
+            if (backup.Kind != BackupKind.Auto) continue;
+            if (++autoSeen <= AutoBackupsAlwaysKept) continue;
+            if (backup.CreatedUtc >= cutoff) continue;
+
+            try
+            {
+                File.Delete(backup.FilePath);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"Could not remove old autosave backup '{backup.Id}' of '{worldName}': {exception.Message}");
             }
         }
     }

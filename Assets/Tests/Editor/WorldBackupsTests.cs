@@ -488,4 +488,312 @@ public class WorldBackupsTests
             new[] { WorldBackups.GetSavePath(World) },
             Directory.GetFiles(WorldBackups.WorldsRoot, "*.json"));
     }
+
+    // ---- Branch (SR-2.4) -----------------------------------------------------
+
+    private const string BranchWorld = "Branch World";
+
+    [Test]
+    public void TC_2_4_1_BranchFromBackup_CreatesANewWorldInThatState()
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+        WriteSave(SaveJson(9));
+
+        BackupResult result = WorldBackups.Branch(World, backup.Id, BranchWorld);
+
+        Assert.IsTrue(result.Success, result.Error);
+        Assert.AreEqual(SaveJson(2, worldName: BranchWorld), ReadSave(BranchWorld));
+        Assert.AreEqual(backup.Id, result.Backup.Id);
+    }
+
+    [Test]
+    public void TC_2_4_2_ChangingTheBranch_LeavesTheOriginalAndItsBackupsUnchanged()
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+        WriteSave(SaveJson(5));
+        string originalBackupBytes = File.ReadAllText(backup.FilePath);
+        Assert.IsTrue(WorldBackups.Branch(World, backup.Id, BranchWorld).Success);
+
+        // Play the branch: edit it, back it up, restore it, delete its backups.
+        WriteSave(SaveJson(11, worldName: BranchWorld), BranchWorld);
+        BackupResult branchBackup = WorldBackups.Create(BranchWorld);
+        Assert.IsTrue(branchBackup.Success, branchBackup.Error);
+        Assert.IsTrue(WorldBackups.Restore(BranchWorld, branchBackup.Backup.Id).Success);
+        Assert.IsTrue(WorldBackups.DeleteAll(BranchWorld).Success);
+
+        Assert.AreEqual(SaveJson(5), ReadSave());
+        Assert.AreEqual(1, WorldBackups.List(World).Count);
+        Assert.AreEqual(originalBackupBytes, File.ReadAllText(backup.FilePath));
+    }
+
+    [Test]
+    public void TC_2_4_3_BranchRecordsWhichWorldAndBackupItCameFrom()
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+
+        Assert.IsTrue(WorldBackups.Branch(World, backup.Id, BranchWorld).Success);
+        BranchInfo info = WorldBackups.GetBranchInfo(BranchWorld);
+
+        Assert.IsNotNull(info);
+        Assert.AreEqual(World, info.SourceWorld);
+        Assert.AreEqual(backup.Id, info.SourceBackupId);
+        Assert.AreEqual(backup.CreatedUtc, info.SourceBackupUtc);
+        Assert.IsTrue(info.BranchedUtc > backup.CreatedUtc);
+        Assert.IsNull(WorldBackups.GetBranchInfo(World), "The original world was not branched from anything.");
+    }
+
+    [Test]
+    public void TC_2_4_3_BranchHistoryIsNotListedAsABackup()
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+        Assert.IsTrue(WorldBackups.Branch(World, backup.Id, BranchWorld).Success);
+
+        Assert.IsEmpty(WorldBackups.List(BranchWorld));
+        Assert.AreEqual(0, WorldBackups.Count(BranchWorld));
+        Assert.IsTrue(WorldBackups.CreateOpenBackup(BranchWorld).Success);
+        Assert.AreEqual(1, WorldBackups.List(BranchWorld).Count);
+    }
+
+    [Test]
+    public void Branch_ReusingTheNameOfAWorldDeletedOutsideTheGame_DoesNotInheritItsBackups()
+    {
+        // A world whose save was deleted by hand, leaving its backup folder behind.
+        WriteSave(SaveJson(4, worldName: BranchWorld), BranchWorld);
+        Assert.IsTrue(WorldBackups.Create(BranchWorld).Success);
+        File.Delete(WorldBackups.GetSavePath(BranchWorld));
+
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+        Assert.IsTrue(WorldBackups.Branch(World, backup.Id, BranchWorld).Success);
+
+        Assert.IsEmpty(WorldBackups.List(BranchWorld));
+        Assert.AreEqual(World, WorldBackups.GetBranchInfo(BranchWorld).SourceWorld);
+    }
+
+    [TestCase("", TestName = "Branch_RejectsName_Empty")]
+    [TestCase("   ", TestName = "Branch_RejectsName_Blank")]
+    [TestCase("A name that is far too long", TestName = "Branch_RejectsName_TooLong")]
+    [TestCase("bad/name", TestName = "Branch_RejectsName_FileSymbol")]
+    [TestCase(World, TestName = "Branch_RejectsName_SameAsAnExistingWorld")]
+    [TestCase("test world", TestName = "Branch_RejectsName_ExistingWorldInAnotherCase")]
+    public void Branch_RejectsUnusableNames_AndCreatesNothing(string name)
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+        string[] before = Directory.GetFiles(WorldBackups.WorldsRoot, "*", SearchOption.AllDirectories);
+
+        BackupResult result = WorldBackups.Branch(World, backup.Id, name);
+
+        Assert.IsFalse(result.Success);
+        Assert.IsNotNull(result.Error);
+        CollectionAssert.AreEqual(before, Directory.GetFiles(WorldBackups.WorldsRoot, "*", SearchOption.AllDirectories));
+    }
+
+    [Test]
+    public void Branch_FromADamagedBackup_IsRefused()
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+        CorruptBackupFile(backup, "{\"version\":3,\"worldName\":");
+
+        BackupResult result = WorldBackups.Branch(World, backup.Id, BranchWorld);
+
+        Assert.IsFalse(result.Success);
+        StringAssert.Contains("can't be branched", result.Error);
+        Assert.IsFalse(File.Exists(WorldBackups.GetSavePath(BranchWorld)));
+    }
+
+    [Test]
+    public void Branch_KeepsSaveFieldsThisVersionDoesNotKnow()
+    {
+        // e.g. a save from a newer branch with packages or player data in it
+        string withExtras = SaveJson(1).Replace("\"blocks\":", "\"packages\":[{\"id\":\"p1\"}],\"blocks\":");
+        WriteSave(withExtras);
+        BackupInfo backup = CreateBackup();
+
+        Assert.IsTrue(WorldBackups.Branch(World, backup.Id, BranchWorld).Success);
+
+        StringAssert.Contains("\"packages\":[{\"id\":\"p1\"}]", ReadSave(BranchWorld));
+    }
+
+    [Test]
+    public void WithWorldName_EscapesQuotesAndBackslashes()
+    {
+        string renamed = WorldBackups.WithWorldName(SaveJson(1), "a\"b\\c");
+
+        Assert.IsNotNull(renamed);
+        StringAssert.Contains("\"worldName\":\"a\\\"b\\\\c\"", renamed);
+    }
+
+    [Test]
+    public void WithWorldName_OnTextWithoutAWorldName_ReturnsNull()
+    {
+        Assert.IsNull(WorldBackups.WithWorldName("{\"blocks\":[]}", "x"));
+    }
+
+    // ---- Autosave backups (NFR-7) --------------------------------------------
+
+    private DateTime manualClock;
+
+    private void UseManualClock()
+    {
+        manualClock = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+        WorldBackups.UtcNow = () => manualClock;
+    }
+
+    [Test]
+    public void NFR_7_ThirtyMinutesOfPlay_KeepsTheLastFourAutosavesAndNothingOlderThan20Minutes()
+    {
+        // NFR-7 test method: add an AND gate every minute for 30 minutes,
+        // autosave backup every 5 minutes.
+        UseManualClock();
+        for (int minute = 1; minute <= 30; minute++)
+        {
+            manualClock = manualClock.AddMinutes(1);
+            WriteSave(SaveJson(minute));
+            if (minute % 5 == 0) Assert.IsTrue(WorldBackups.CreateAutoBackup(World).Success);
+        }
+
+        var autos = WorldBackups.List(World).Where(b => b.Kind == BackupKind.Auto).ToList();
+        // Taken at minutes 30, 25, 20, 15, 10 (age 0-20 min); minute 5 is 25 min old.
+        CollectionAssert.AreEqual(new[] { 30, 25, 20, 15, 10 }, autos.Select(b => b.BlockCount).ToArray());
+        Assert.IsTrue(autos.All(b => manualClock - b.CreatedUtc <= TimeSpan.FromMinutes(WorldBackups.AutoBackupMaxAgeMinutes)));
+    }
+
+    [Test]
+    public void NFR_7_OldAutosavesAreKeptWhileThereAreFourOrFewer()
+    {
+        UseManualClock();
+        for (int index = 1; index <= 4; index++)
+        {
+            WriteSave(SaveJson(index));
+            Assert.IsTrue(WorldBackups.CreateAutoBackup(World).Success);
+            manualClock = manualClock.AddHours(1);
+        }
+
+        WriteSave(SaveJson(5));
+        Assert.IsTrue(WorldBackups.CreateAutoBackup(World).Success);
+
+        // Five autosaves, four of them hours old: the oldest goes, the newest four stay.
+        CollectionAssert.AreEqual(new[] { 5, 4, 3, 2 }, WorldBackups.List(World).Select(b => b.BlockCount).ToArray());
+    }
+
+    [Test]
+    public void NFR_7_UnchangedWorld_DoesNotPileUpAutosaves()
+    {
+        UseManualClock();
+        WriteSave(SaveJson(3));
+        Assert.IsFalse(WorldBackups.CreateAutoBackup(World).Skipped);
+
+        manualClock = manualClock.AddMinutes(5);
+        BackupResult second = WorldBackups.CreateAutoBackup(World);
+
+        Assert.IsTrue(second.Success);
+        Assert.IsTrue(second.Skipped);
+        Assert.AreEqual(1, WorldBackups.List(World).Count);
+    }
+
+    [Test]
+    public void NFR_7_AutosavePruning_NeverDeletesOtherKinds()
+    {
+        UseManualClock();
+        WriteSave(SaveJson(1));
+        BackupInfo manual = CreateBackup(BackupKind.Manual);
+        BackupInfo opened = CreateBackup(BackupKind.Open);
+        for (int index = 2; index <= 8; index++)
+        {
+            manualClock = manualClock.AddMinutes(30);
+            WriteSave(SaveJson(index));
+            Assert.IsTrue(WorldBackups.CreateAutoBackup(World).Success);
+        }
+
+        var ids = WorldBackups.List(World).Select(b => b.Id).ToList();
+        Assert.IsTrue(ids.Contains(manual.Id));
+        Assert.IsTrue(ids.Contains(opened.Id));
+        Assert.AreEqual(WorldBackups.AutoBackupsAlwaysKept, WorldBackups.List(World).Count(b => b.Kind == BackupKind.Auto));
+    }
+
+    [Test]
+    public void NFR_7_WorldWithNoSaveYet_GetsNoAutosave()
+    {
+        BackupResult result = WorldBackups.CreateAutoBackup(World);
+
+        Assert.IsTrue(result.Success);
+        Assert.IsTrue(result.Skipped);
+        Assert.IsFalse(Directory.Exists(WorldBackups.GetBackupFolder(World)));
+    }
+
+    [Test]
+    public void AutosaveBackupsAreListedAsAutosave()
+    {
+        WriteSave(SaveJson(1));
+        Assert.IsTrue(WorldBackups.CreateAutoBackup(World).Success);
+
+        BackupInfo listed = WorldBackups.List(World).Single();
+
+        Assert.AreEqual(BackupKind.Auto, listed.Kind);
+        Assert.AreEqual("Autosave", WorldBackups.DescribeKind(listed.Kind));
+        StringAssert.Contains("_auto", listed.Id);
+    }
+
+    // ---- Rename --------------------------------------------------------------
+
+    private const string RenamedWorld = "Renamed World";
+
+    [Test]
+    public void MoveAll_TakesBackupsAndBranchHistoryToTheNewName()
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+        Assert.IsTrue(WorldBackups.Branch(World, backup.Id, BranchWorld).Success);
+        Assert.IsTrue(WorldBackups.Create(BranchWorld).Success);
+
+        BackupResult result = WorldBackups.MoveAll(BranchWorld, RenamedWorld);
+
+        Assert.IsTrue(result.Success, result.Error);
+        Assert.IsFalse(Directory.Exists(WorldBackups.GetBackupFolder(BranchWorld)));
+        Assert.AreEqual(1, WorldBackups.List(RenamedWorld).Count);
+        Assert.AreEqual(World, WorldBackups.GetBranchInfo(RenamedWorld).SourceWorld);
+    }
+
+    [Test]
+    public void RestoreAfterTheWorldWasRenamed_GivesTheSaveTheCurrentName()
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+
+        // What WorldSaveSystem.TryRenameWorld (PR #151) does, then the backups follow.
+        File.Delete(WorldBackups.GetSavePath(World));
+        WriteSave(SaveJson(6, worldName: RenamedWorld), RenamedWorld);
+        Assert.IsTrue(WorldBackups.MoveAll(World, RenamedWorld).Success);
+
+        BackupResult result = WorldBackups.Restore(RenamedWorld, backup.Id);
+
+        Assert.IsTrue(result.Success, result.Error);
+        Assert.AreEqual(SaveJson(2, worldName: RenamedWorld), ReadSave(RenamedWorld));
+        Assert.IsFalse(File.Exists(WorldBackups.GetSavePath(World)), "Restoring must not recreate the old name.");
+    }
+
+    [Test]
+    public void MoveAll_WithNoBackups_IsFine()
+    {
+        Assert.IsTrue(WorldBackups.MoveAll(World, RenamedWorld).Success);
+        Assert.IsFalse(Directory.Exists(WorldBackups.GetBackupFolder(RenamedWorld)));
+    }
+
+    [Test]
+    public void Count_MatchesTheList()
+    {
+        WriteSave(SaveJson(1));
+        CreateBackup();
+        CreateBackup(BackupKind.Open);
+        CreateBackup(BackupKind.Restore);
+
+        Assert.AreEqual(3, WorldBackups.Count(World));
+        Assert.AreEqual(0, WorldBackups.Count("Nobody"));
+    }
 }

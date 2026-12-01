@@ -108,15 +108,17 @@ public class SimulationDriver : MonoBehaviour
     }
 
     /// <summary>
-    /// True on platforms with a shipped native SiliconPlugin: Windows x86_64
-    /// and macOS (Apple Silicon or Intel). Unsupported platforms such as the
-    /// Linux Unity CI runner skip native evaluation tests.
+    /// True on platforms with a shipped native SiliconPlugin: Windows x86_64,
+    /// macOS (Apple Silicon or Intel) and Linux x86_64. The Linux build lets the
+    /// Linux Unity CI runner execute the native evaluation tests.
     /// </summary>
     public static bool SimulationAvailable =>
         Application.platform == RuntimePlatform.WindowsEditor ||
         Application.platform == RuntimePlatform.WindowsPlayer ||
         Application.platform == RuntimePlatform.OSXEditor ||
-        Application.platform == RuntimePlatform.OSXPlayer;
+        Application.platform == RuntimePlatform.OSXPlayer ||
+        Application.platform == RuntimePlatform.LinuxEditor ||
+        Application.platform == RuntimePlatform.LinuxPlayer;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void CreateOnStartup()
