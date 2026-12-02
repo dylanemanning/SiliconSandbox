@@ -134,12 +134,12 @@ public class PackagingGameplayTests : InputTestFixture
         var a = Spawn("Voltage Source", new Vector3Int(50, 1, 39)).GetComponent<LogicSignalSource>();
         var b = Spawn("Voltage Source", new Vector3Int(51, 1, 39)).GetComponent<LogicSignalSource>();
         var led = Spawn("Viewer Block", new Vector3Int(50, 1, 41)).GetComponent<StateViewerBlock>();
-        yield return null; yield return null; yield return null;
+        yield return new WaitForSeconds(.3f); // Signals move one gate per tick, 20 ticks a second.
         if (SimulationDriver.SimulationAvailable)
         {
             Assert.That(led.SignalState, Is.EqualTo(1), "0 NAND 0 = 1");
             a.SetState(1); b.SetState(1);
-            yield return null; yield return null;
+            yield return new WaitForSeconds(.3f);
             Assert.That(led.SignalState, Is.EqualTo(0), "1 NAND 1 = 0");
             Assert.That(package.PortState(2), Is.EqualTo(0));
         }
@@ -258,7 +258,7 @@ public class PackagingGameplayTests : InputTestFixture
 
             WorldSaveSystem.PendingWorldName = world;
             yield return SceneManager.LoadSceneAsync("SampleScene");
-            for (int i = 0; i < 8; i++) yield return null;
+            yield return new WaitForSeconds(.5f);
             var package = Object.FindObjectsByType<PackageBlock>(FindObjectsSortMode.None).Single();
             Assert.That(package.PackageId, Is.EqualTo(definition.id));
             Assert.That(package.GridPosition, Is.EqualTo(new Vector3Int(50, 1, 40)));

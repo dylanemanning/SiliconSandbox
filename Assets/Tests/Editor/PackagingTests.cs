@@ -182,4 +182,51 @@ public class PackagingTests : DriverFixture
         Driver.Simulate(AllPlaced().Concat(instances.Skip(1).Select(i => i.GetComponent<PackageBlock>())));
         Assert.That(led.CurrentState, Is.EqualTo(1));
     }
+
+    // One tick per gate: the NAND is an AND and a NOT, and its pins add no delay.
+    [Test]
+    public void PackagePinsAddNoGateDelay()
+    {
+        if (!SimulationDriver.SimulationAvailable) Assert.Ignore("Needs the native SiliconPlugin (Windows or macOS).");
+        var definition = NandDraft().Build("NAND", "NAND");
+        PackageLibrary.Add(definition);
+        DestroyCreatedObjects();
+        var package = PlacePackage(definition, new Vector3Int(10, 0, 0), 0);
+        var a = Source(10, 0, -1, 1);
+        Source(11, 0, -1, 1);
+        var led = Led(10, 0, 1);
+        Driver.Simulate(AllPlaced().Append(package));
+        Assert.That(led.CurrentState, Is.EqualTo(0));
+
+        a.SetState(0);
+        Driver.Advance(0f);
+        Assert.That(package.PortState(0), Is.EqualTo(0), "An input pin follows its source at once.");
+        Driver.Step();
+        Assert.That(led.CurrentState, Is.EqualTo(0), "tick 1: only the AND gate has changed");
+        Driver.Step();
+        Assert.That(led.CurrentState, Is.EqualTo(1), "tick 2: the NOT gate, the output pin and the LED");
+        Assert.That(package.PortState(2), Is.EqualTo(1));
+    }
+
+    // A package owns many nodes. Building elsewhere must not mix up their values.
+    [Test]
+    public void EditingElsewhereKeepsEveryValueInsideAPackage()
+    {
+        if (!SimulationDriver.SimulationAvailable) Assert.Ignore("Needs the native SiliconPlugin (Windows or macOS).");
+        var definition = NandDraft().Build("NAND", "NAND");
+        PackageLibrary.Add(definition);
+        DestroyCreatedObjects();
+        var package = PlacePackage(definition, new Vector3Int(10, 0, 0), 0);
+        Source(10, 0, -1, 1);
+        Source(11, 0, -1, 0);
+        Driver.Simulate(AllPlaced().Append(package));
+        int[] Values() => Enumerable.Range(0, Driver.LastNetlist.NodeCount)
+            .Where(n => Driver.LastNetlist.NodeBlock(n) == package).Select(Driver.NodeState).ToArray();
+        int[] before = Values();
+        Assert.That(before.Distinct().Count(), Is.EqualTo(2), "The package holds both high and low nodes.");
+
+        Gate(GateType.Not, -50, 0, 0, 0); // sorts first, so every node is renumbered
+        Driver.Rebuild(AllPlaced().Append(package));
+        Assert.That(Values(), Is.EqualTo(before));
+    }
 }

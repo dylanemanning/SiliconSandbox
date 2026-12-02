@@ -64,10 +64,14 @@ public class PlayerMovementAndTargetingTests : InputTestFixture
 
         Press(keyboard.wKey);
         float until = Time.time + .6f;
-        while (Time.time < until) yield return null;
-        Vector3 velocity = body.linearVelocity;
+        float topSpeed = 0; // Floor friction briefly lowers the speed on single frames.
+        while (Time.time < until)
+        {
+            yield return null;
+            topSpeed = Mathf.Max(topSpeed, new Vector2(body.linearVelocity.x, body.linearVelocity.z).magnitude);
+        }
         Release(keyboard.wKey);
-        Assert.That(new Vector2(velocity.x, velocity.z).magnitude, Is.EqualTo(7.5f).Within(.3f));
+        Assert.That(topSpeed, Is.EqualTo(7.5f).Within(.3f));
         until = Time.time + .5f;
         while (Time.time < until) yield return null;
 

@@ -13,6 +13,11 @@
 // rules. Its inside pin faces the captured wire or component pin the port was
 // made from, across the original box boundary. Nested packages expand the same
 // way inside their parent's copy.
+//
+// A pin is a connection, not a gate, so it must not cost a tick of gate delay.
+// Once the netlist is built, everything a bridging BUFFER drives is connected to
+// the BUFFER's own driver instead (PackageExpansion.BypassBridges). A packaged
+// circuit therefore has exactly the timing of the original.
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -29,6 +34,7 @@ public static partial class NetlistBuilder
         private int next;
         public readonly Dictionary<int, int> SourceStateOfPart = new Dictionary<int, int>();
         public readonly List<(PackageBlock block, int port, int part)> PortParts = new List<(PackageBlock, int, int)>();
+        public readonly HashSet<int> BridgeParts = new HashSet<int>();
 
         public Vector3Int NextOrigin() => Base + new Vector3Int(Stride * next++, 0, 0);
 
@@ -38,8 +44,55 @@ public static partial class NetlistBuilder
             for (int node = 0; node < netlist.NodeCount; node++) nodeOfPart[netlist.NodeParts[node]] = node;
             foreach (var entry in SourceStateOfPart)
                 if (nodeOfPart.TryGetValue(entry.Key, out int node)) netlist.FixedSourceStates[node] = entry.Value;
+            var driverOf = BypassBridges(netlist);
             foreach (var (block, port, part) in PortParts)
-                if (nodeOfPart.TryGetValue(part, out int node)) netlist.PackagePorts.Add((block, port, node));
+                if (nodeOfPart.TryGetValue(part, out int node)) netlist.PackagePorts.Add((block, port, driverOf(node)));
+        }
+
+        // Reconnects whatever a bridge drives to the bridge's own driver. Returns
+        // the lookup from a node to the node that really drives it (-1 = nothing).
+        private System.Func<int, int> BypassBridges(Netlist netlist)
+        {
+            var bridgeInput = new Dictionary<int, int>();
+            for (int node = 0; node < netlist.NodeCount; node++)
+                if (BridgeParts.Contains(netlist.NodeParts[node])) bridgeInput[node] = -1;
+            if (bridgeInput.Count == 0) return node => node;
+            foreach (NetlistConnection connection in netlist.Connections)
+                if (bridgeInput.ContainsKey(connection.ToId)) bridgeInput[connection.ToId] = connection.FromId;
+
+            int DriverOf(int node)
+            {
+                for (int steps = 0; node >= 0 && bridgeInput.TryGetValue(node, out int driver); steps++)
+                {
+                    if (steps > bridgeInput.Count) return -1; // pins wired only to each other in a ring
+                    node = driver;
+                }
+                return node;
+            }
+
+            var connections = new List<NetlistConnection>(netlist.Connections.Length);
+            foreach (NetlistConnection connection in netlist.Connections)
+            {
+                int driver = DriverOf(connection.FromId);
+                if (driver >= 0) connections.Add(new NetlistConnection(driver, connection.ToId, connection.ToPin));
+            }
+            netlist.Connections = connections.ToArray();
+
+            for (int i = 0; i < netlist.ExtraOutputFeeds.Count; i++)
+            {
+                var (led, driver) = netlist.ExtraOutputFeeds[i];
+                netlist.ExtraOutputFeeds[i] = (led, DriverOf(driver));
+            }
+            netlist.ExtraOutputFeeds.RemoveAll(feed => feed.driver < 0);
+
+            // A shorted network keeps its drivers, so it still shows as an error.
+            foreach (WireNetwork network in netlist.Networks)
+            {
+                if (network.DriverNode < 0) continue;
+                int driver = DriverOf(network.DriverNode);
+                network.DriverNodes = driver >= 0 ? new[] { driver } : new int[0];
+            }
+            return DriverOf;
         }
     }
 
@@ -114,6 +167,7 @@ public static partial class NetlistBuilder
                 ? new[] { PartPort.Input(outerCell, outerFace, 0), new PartPort(bridge, inside, -1) }
                 : new[] { new PartPort(bridge, inside, 0), PartPort.Output(outerCell, outerFace) };
             if (topLevel) expansion.PortParts.Add((owner, i, parts.Count));
+            expansion.BridgeParts.Add(parts.Count);
             parts.Add(new CircuitPart { Kind = PartKind.Gate, Cell = bridge, GateType = GateType.Buffer, Ports = ports });
             partBlocks.Add(owner);
         }
