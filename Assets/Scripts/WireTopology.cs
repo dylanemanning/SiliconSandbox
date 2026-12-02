@@ -24,8 +24,8 @@ public static class WireTopology
     {
         if (first == null || second == null) return;
         Vector3Int direction = second.GridPosition - first.GridPosition;
-        RemoveArm(first, LogicWireBlock.GetDirectionBit(direction));
-        RemoveArm(second, LogicWireBlock.GetDirectionBit(-direction));
+        first.SetEndpointMask(first.EndpointMask & ~LogicWireBlock.GetDirectionBit(direction));
+        second.SetEndpointMask(second.EndpointMask & ~LogicWireBlock.GetDirectionBit(-direction));
     }
 
     /// <summary>Extend visible geometry to one selected, outward-facing component pin.</summary>
@@ -40,50 +40,16 @@ public static class WireTopology
     }
 
     /// <summary>
-    /// Connects a newly placed component to wire ends that point straight at one of
-    /// its pins: a wire whose only arm leads away from the pin, in line with it,
-    /// gains the arm into the pin. Returns how many wires were connected.
+    /// A wire is always a whole block. One with a single arm would stop in the middle
+    /// of its cell, so it runs straight through to the far side instead, where it
+    /// connects to whatever faces it there.
     /// </summary>
-    public static int ConnectFacingDeadEnds(LogicSignalBlock component)
+    public static int WholeMask(int mask)
     {
-        if (component == null || component is LogicWireBlock) return 0;
-        var block = component.GetComponent<Block>();
-        Vector3Int anchor = component.GridPosition;
-        var cells = block != null
-            ? new List<Vector3Int>(block.OccupiedCells(anchor, component.transform.rotation))
-            : new List<Vector3Int> { anchor };
-        // The registry is filled in OnEnable; fall back to a scene search where it is not
-        // (EditMode tools and tests).
-        Dictionary<Vector3Int, LogicWireBlock> sceneWires = null;
-        LogicWireBlock WireAt(Vector3Int cell)
-        {
-            if (LogicSignalBlock.At(cell) is LogicWireBlock registered) return registered;
-            if (sceneWires == null)
-            {
-                sceneWires = new Dictionary<Vector3Int, LogicWireBlock>();
-                foreach (var candidate in Object.FindObjectsByType<LogicWireBlock>(FindObjectsSortMode.None))
-                    if (candidate.isActiveAndEnabled || !Application.isPlaying) sceneWires[candidate.GridPosition] = candidate;
-            }
-            sceneWires.TryGetValue(cell, out var found);
-            return found;
-        }
-
-        int connected = 0;
-        foreach (Vector3Int cell in cells)
-        foreach (Vector3Int neighborCell in LogicSignalBlock.Neighbors(cell))
-        {
-            Vector3Int face = neighborCell - cell;
-            if (!component.HasConnection(cell, face)) continue;
-            var wire = WireAt(neighborCell);
-            if (wire == null || wire.GridPosition != neighborCell) continue;
-            int intoPin = LogicWireBlock.GetDirectionBit(-face);
-            int awayFromPin = LogicWireBlock.GetDirectionBit(face);
-            if ((wire.EndpointMask & intoPin) != 0 || wire.EndpointMask != awayFromPin) continue;
-            wire.SetEndpointMask(wire.EndpointMask | intoPin);
-            connected++;
-        }
-        if (connected > 0) LogicSignalBlock.MarkCircuitChanged();
-        return connected;
+        bool singleArm = mask != 0 && (mask & (mask - 1)) == 0;
+        if (!singleArm) return mask;
+        // Bits come in opposite pairs: +X/-X, +Y/-Y, +Z/-Z.
+        return (mask & 0b010101) != 0 ? mask | mask << 1 : mask | mask >> 1;
     }
 
     /// <summary>Trim touching neighbor arms before deleting that one wire.</summary>
@@ -97,7 +63,6 @@ public static class WireTopology
             if (wire.ConnectsTo(neighbor, cell))
             {
                 RemoveArm(neighbor, bit);
-                PruneEmptyWire(neighbor);
             }
         }
     }
@@ -175,7 +140,6 @@ public static class WireTopology
                 if (wire.ConnectsTo(neighbor, cell))
                 {
                     RemoveArm(neighbor, bit);
-                    PruneEmptyWire(neighbor);
                 }
             }
         }
@@ -189,16 +153,13 @@ public static class WireTopology
         return run.Count;
     }
 
+    // Trims a junction's arm to a deleted wire. A wire that would be left with less
+    // than a whole block keeps its shape, with that end open for a new connection.
     private static void RemoveArm(LogicWireBlock wire, int bit)
     {
-        wire.SetEndpointMask(wire.EndpointMask & ~bit);
-    }
-
-    private static void PruneEmptyWire(LogicWireBlock wire)
-    {
-        if (wire.EndpointMask != 0) return;
-        Block block = wire.GetComponent<Block>();
-        if (block == null || block.breakable) DestroyWire(wire);
+        int remaining = wire.EndpointMask & ~bit;
+        bool atLeastTwoArms = (remaining & (remaining - 1)) != 0;
+        wire.SetEndpointMask(atLeastTwoArms ? remaining : WholeMask(wire.EndpointMask));
     }
 
     private static void DestroyWire(LogicWireBlock wire)

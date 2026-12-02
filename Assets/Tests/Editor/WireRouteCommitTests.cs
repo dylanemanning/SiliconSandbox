@@ -210,17 +210,43 @@ public class WireRouteCommitTests
     }
 
     [Test]
-    public void PlacedComponentJoinsAWireEndPointingStraightAtItsPin()
+    public void EveryCellOfARouteBetweenOpenEndsIsAWholeBlock()
     {
-        var wire = Wire(Origin, Mask(Vector3Int.left));
-        var side = Wire(Origin + Vector3Int.forward * 3, Mask(Vector3Int.forward));
-        var source = Source(Origin + Vector3Int.right, 90);
-        var other = Source(Origin + Vector3Int.forward * 3 + Vector3Int.right, 90);
-        Assert.That(WireTopology.ConnectFacingDeadEnds(source), Is.EqualTo(1));
-        Assert.That(wire.EndpointMask, Is.EqualTo(Mask(Vector3Int.left, Vector3Int.right)));
-        Assert.That(wire.ConnectsTo(source, Origin + Vector3Int.right), Is.True);
-        Assert.That(WireTopology.ConnectFacingDeadEnds(other), Is.Zero, "A wire end running sideways is not pointing at the pin.");
-        Assert.That(side.EndpointMask, Is.EqualTo(Mask(Vector3Int.forward)));
+        var start = new WireEndpoint(Origin);
+        var end = new WireEndpoint(Origin + Vector3Int.right * 2 + Vector3Int.forward * 2);
+        var snapshot = Capture(start, end);
+        var result = WireRouteSolver.Find(snapshot.Request);
+        Assert.That(WireRouteCommit.TryCommit(snapshot, result.Path, prefab, start, end, out var error), Is.True, error);
+        Assert.That(ActiveWires(), Has.Count.EqualTo(5));
+        foreach (var wire in ActiveWires())
+            Assert.That(System.Convert.ToString(wire.EndpointMask, 2).Count(bit => bit == '1'), Is.EqualTo(2), wire.GridPosition.ToString());
+        var first = ActiveWireAt(start.Cell);
+        Vector3Int step = result.Path[1] - result.Path[0];
+        Assert.That(first.EndpointMask, Is.EqualTo(Mask(step, -step)), "The open end points straight on.");
+    }
+
+    [Test]
+    public void ComponentPlacedAtTheOpenEndOfARouteConnects()
+    {
+        var start = new WireEndpoint(Origin);
+        var end = new WireEndpoint(Origin + Vector3Int.right * 2);
+        var snapshot = Capture(start, end);
+        var result = WireRouteSolver.Find(snapshot.Request);
+        Assert.That(WireRouteCommit.TryCommit(snapshot, result.Path, prefab, start, end, out var error), Is.True, error);
+        var source = Source(Origin + Vector3Int.right * 3, 90);
+        Assert.That(ActiveWireAt(end.Cell).ConnectsTo(source, Origin + Vector3Int.right * 3), Is.True);
+    }
+
+    [Test]
+    public void OneWireJoiningTwoPinsAtARightAngleIsAPlainElbow()
+    {
+        var first = Source(Origin + Vector3Int.left, 90);
+        var second = Source(Origin + Vector3Int.forward, 0);
+        var start = new WireEndpoint(first, Origin + Vector3Int.left, Vector3Int.right, false);
+        var end = new WireEndpoint(second, Origin + Vector3Int.forward, Vector3Int.back, false);
+        var snapshot = Capture(start, end);
+        Assert.That(WireRouteCommit.TryCommit(snapshot, new[] { Origin }, prefab, start, end, out var error), Is.True, error);
+        Assert.That(ActiveWireAt(Origin).EndpointMask, Is.EqualTo(Mask(Vector3Int.left, Vector3Int.forward)));
     }
 
     [Test]

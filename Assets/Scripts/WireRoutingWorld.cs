@@ -223,13 +223,8 @@ public static class WireRouteCommit
                 if (i == path.Count - 1 && end.IsPin) mask |= LogicWireBlock.GetDirectionBit(-end.Outward);
                 // Manual open ends show the complete one-block piece, including quick clicks.
                 if (manualAxis != Vector3Int.zero && !saved.ContainsKey(wire)) mask |= LogicWireBlock.GetDirectionBit(manualAxis) | LogicWireBlock.GetDirectionBit(-manualAxis);
-                // A new single segment on a pin is a whole block, not a half arm: it runs
-                // straight through its cell, so it touches whatever it points at.
-                if (path.Count == 1 && !saved.ContainsKey(wire))
-                {
-                    if (start.IsPin) mask |= LogicWireBlock.GetDirectionBit(start.Outward);
-                    if (end.IsPin && end.Pin != start.Pin) mask |= LogicWireBlock.GetDirectionBit(end.Outward);
-                }
+                // An open end is a whole block too, never half of one.
+                mask = WireTopology.WholeMask(mask);
                 wire.SetEndpointMask(mask);
             }
             for (int i = 1; i < wires.Count; i++) WireTopology.Join(wires[i - 1], wires[i]);

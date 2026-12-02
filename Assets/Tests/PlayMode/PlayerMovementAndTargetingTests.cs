@@ -247,4 +247,64 @@ public class PlayerMovementAndTargetingTests : InputTestFixture
         Assert.That(body.position.y, Is.LessThan(1.2f), "Without crouching the player walks off.");
         Object.Destroy(platform);
     }
+
+    private static LogicWireBlock WireAt(Vector3Int cell) => LogicSignalBlock.At(cell) as LogicWireBlock;
+
+    // What the player sees: the whole straight model, not a half-block branch.
+    private static void AssertWholeStraightWire(Vector3Int cell)
+    {
+        var wire = WireAt(cell);
+        Assert.That(wire, Is.Not.Null, "Wire expected at " + cell);
+        var visual = wire.GetComponent<WireModelVisual>();
+        visual.Refresh();
+        Assert.That(visual.straightModel.activeSelf, Is.True, "Half wire at " + cell);
+    }
+
+    [UnityTest]
+    public IEnumerator WireEndsAreWholeBlocksWhenPlacedBrokenAndLoaded()
+    {
+        string world = "TC_WholeWires_" + System.Guid.NewGuid().ToString("N");
+        try
+        {
+            WorldSaveSystem.PendingWorldName = world;
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return null; yield return null;
+            player = Object.FindFirstObjectByType<Player>();
+            body = player.GetComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.interpolation = RigidbodyInterpolation.None;
+            Set(mouse.delta, Vector2.zero);
+            Press(keyboard.digit3Key); yield return null; yield return null; Release(keyboard.digit3Key); // the Wire slot
+            SetField(player, "xRotation", 90f);
+            SetField(player, "yRotation", 0f);
+
+            // Two right clicks on the floor, five cells apart.
+            foreach (int x in new[] { 20, 24 })
+            {
+                player.transform.position = body.position = new Vector3(x, 5, 20);
+                yield return new WaitForSeconds(.1f);
+                Press(mouse.rightButton); yield return null; yield return null;
+                Release(mouse.rightButton); yield return null; yield return null;
+            }
+            for (int i = 0; i < 300 && player.IsWireSearchPending; i++) yield return null;
+            yield return null;
+            for (int x = 20; x <= 24; x++) AssertWholeStraightWire(new Vector3Int(x, 1, 20));
+
+            // Breaking one in the middle leaves its neighbors whole.
+            WireAt(new Vector3Int(22, 1, 20)).GetComponent<Block>().Break();
+            yield return null; yield return null;
+            Assert.That(WireAt(new Vector3Int(22, 1, 20)), Is.Null);
+            foreach (int x in new[] { 20, 21, 23, 24 }) AssertWholeStraightWire(new Vector3Int(x, 1, 20));
+
+            // A half wire from an older world is completed when it loads.
+            WireAt(new Vector3Int(24, 1, 20)).SetEndpointMask(LogicWireBlock.GetDirectionBit(Vector3Int.left));
+            WorldSaveSystem.Instance.SaveNow();
+            yield return SceneManager.LoadSceneAsync("EmptyScene");
+            WorldSaveSystem.PendingWorldName = world;
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            for (int i = 0; i < 8; i++) yield return null;
+            AssertWholeStraightWire(new Vector3Int(24, 1, 20));
+        }
+        finally { WorldSaveSystem.DeleteSavedWorld(world); }
+    }
 }

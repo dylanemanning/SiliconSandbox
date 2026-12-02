@@ -312,6 +312,9 @@ public class WorldSaveSystem : MonoBehaviour
         }
 
         RestoreWireTopology(restoredWires, save.version);
+        // Worlds saved before wire ends were whole blocks can hold half wires.
+        foreach (LogicWireBlock wire in restoredWires.Keys)
+            wire.SetEndpointMask(WireTopology.WholeMask(wire.EndpointMask));
         savePending = false;
         isLoading = false;
     }

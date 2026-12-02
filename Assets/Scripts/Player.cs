@@ -531,8 +531,6 @@ public partial class Player : MonoBehaviour
                 currentScale.y * Mathf.Max(1, placedBlock.GetFootprintSize().y),
                 currentScale.z * Mathf.Max(1, placedBlock.GetFootprintSize().z));
         }
-        // A wire end already pointing at one of the new block's pins joins it.
-        WireTopology.ConnectFacingDeadEnds(placedBlockObject.GetComponent<LogicSignalBlock>());
         WorldSaveSystem.Instance?.MarkDirty();
     }
 
@@ -545,8 +543,7 @@ public partial class Player : MonoBehaviour
                 out Vector3Int anchor)) return;
         foreach (Vector3Int cell in template.OccupiedCells(anchor, rotation))
             if (Block.IsCellOccupied(cell)) return;
-        var package = PackageLibrary.CreateInstance(definition, anchor, rotation);
-        WireTopology.ConnectFacingDeadEnds(package);
+        PackageLibrary.CreateInstance(definition, anchor, rotation);
         WorldSaveSystem.Instance?.MarkDirty();
     }
 
