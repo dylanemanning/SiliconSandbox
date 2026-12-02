@@ -7,6 +7,8 @@
 //   - Ports come from the box boundary: a captured wire with an arm crossing the
 //     boundary, or a captured component pin on the boundary facing out. A pin or
 //     wire end deep inside the box is not exposed.
+//   - An input wire that crosses the boundary in several places gets one pin. An
+//     output wire gets a pin at every crossing, all carrying the same driver.
 //   - A wire run that touches nothing inside the box is a pass-through and is not
 //     a port.
 //   - Direction is inferred: something inside drives the port's net -> output;
@@ -139,6 +141,7 @@ public static class PackageCompiler
         var probe = new PackageDefinition { id = "draft", name = "draft", size = size };
         probe.parts.AddRange(draft.Parts);
         Netlist netlist = InternalNetlist(probe, out var partCells);
+        var inputNetworks = new HashSet<int>();
         foreach (var (port, block) in candidates)
         {
             if (block is LogicWireBlock)
@@ -150,6 +153,9 @@ public static class PackageCompiler
                 bool loaded = HasSink(netlist, network);
                 if (!driven && !loaded) continue; // pass-through
                 port.isInput = !driven;
+                // Crossings of one input wire are one signal. A pin for each would drive
+                // the same wire inside and short it, so the first crossing gets the pin.
+                if (port.isInput && !inputNetworks.Add(network)) continue;
             }
             draft.Ports.Add(port);
         }

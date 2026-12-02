@@ -229,4 +229,49 @@ public class PackagingTests : DriverFixture
         Driver.Rebuild(AllPlaced().Append(package));
         Assert.That(Values(), Is.EqualTo(before));
     }
+
+    // An input wire that runs right through the box is one signal, so it gets one
+    // pin. Two pins would drive the same wire inside and short it.
+    [Test]
+    public void InputWireCrossingTheBoxEdgeTwiceBecomesOneWorkingPin()
+    {
+        FootprintGate(GateType.Not, 0, 0, 0, 0, Vector3Int.one);
+        WireAlong(0, 0, -1, Vector3Int.left, Vector3Int.right, Vector3Int.forward);
+        PackageDraft draft = PackageCompiler.Analyze(new Vector3Int(0, 0, -1), Vector3Int.zero, AllPlaced());
+        Assert.That(draft.IsValid, Is.True, string.Join("\n", draft.Errors));
+        Assert.That(draft.Ports.Select(p => p.name), Is.EqualTo(new[] { "A", "Y" }));
+
+        if (!SimulationDriver.SimulationAvailable) Assert.Ignore("Needs the native SiliconPlugin (Windows or macOS).");
+        var definition = draft.Build("Inverter", "INV");
+        PackageLibrary.Add(definition);
+        DestroyCreatedObjects();
+        var package = PlacePackage(definition, new Vector3Int(10, 0, 0), 0);
+        var input = Source(10, 0, -1);
+        var led = Led(10, 0, 1);
+        Driver.Simulate(AllPlaced().Append(package));
+        Assert.That(led.CurrentState, Is.EqualTo(1), "NOT 0");
+        input.SetState(1);
+        Driver.Settle();
+        Assert.That(led.CurrentState, Is.EqualTo(0), "NOT 1");
+    }
+
+    // An output wire may leave the box in several places: every pin carries the same driver.
+    [Test]
+    public void OutputWireCrossingTheBoxEdgeTwiceKeepsBothPins()
+    {
+        FootprintGate(GateType.Not, 0, 0, 0, 0, Vector3Int.one);
+        WireAlong(0, 0, 1, Vector3Int.left, Vector3Int.right, Vector3Int.back);
+        PackageDraft draft = PackageCompiler.Analyze(Vector3Int.zero, new Vector3Int(0, 0, 1), AllPlaced());
+        Assert.That(draft.Ports.Select(p => p.name), Is.EqualTo(new[] { "A", "Y0", "Y1" }));
+
+        if (!SimulationDriver.SimulationAvailable) Assert.Ignore("Needs the native SiliconPlugin (Windows or macOS).");
+        var definition = draft.Build("Inverter", "INV");
+        PackageLibrary.Add(definition);
+        DestroyCreatedObjects();
+        var package = PlacePackage(definition, new Vector3Int(10, 0, 0), 0);
+        var first = Led(10, 0, 1);
+        var second = Led(11, 0, 1);
+        Driver.Simulate(AllPlaced().Append(package));
+        Assert.That(new[] { first.CurrentState, second.CurrentState }, Is.EqualTo(new[] { 1, 1 }));
+    }
 }
