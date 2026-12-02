@@ -100,7 +100,8 @@ public partial class Player : MonoBehaviour
     {
         UpdateWireFeedback();
         bool cancelled = ConsumeWireCancelThisFrame();
-        if (PauseManager.IsPaused || InventoryGrid.IsOpen || InventoryGrid.ClosedThisFrame || PackagingWandController.IsConfirmationOpen)
+        if (PauseManager.IsPaused || InventoryGrid.IsOpen || InventoryGrid.ClosedThisFrame ||
+            PackagingWandController.IsConfirmationOpen || PackagingWandController.ClosedThisFrame)
         {
             CancelWireRoute();
             return;

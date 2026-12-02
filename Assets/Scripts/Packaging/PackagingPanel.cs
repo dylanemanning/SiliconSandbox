@@ -1,7 +1,7 @@
 // PackagingPanel.cs — the package configuration window opened by the packaging wand.
 //
 // Shows what the box captured, lets the player name the package, set the short
-// marking printed on its top, rename / re-direct / reorder ports, previews the
+// marking printed on its top, rename pins and move them left or right, previews the
 // finished block from above, and lists any problem that prevents packaging.
 // Built in code with the group's menu colours and font (MainMenuStyler).
 
@@ -82,15 +82,7 @@ public sealed class PackagingPanel : MonoBehaviour
     public void SetName(string value) { nameField.text = value; }
     public void SetMarking(string value) { markingField.text = value; markingEdited = true; }
 
-    /// <summary>Moves a port to the other direction list (keeps its internal mapping).</summary>
-    public void ToggleDirection(PackagePort port)
-    {
-        port.isInput = !port.isInput;
-        draft.Ports.Remove(port);
-        draft.Ports.Add(port);
-        Refresh();
-    }
-
+    /// <summary>Moves a pin one place left (-1) or right (+1) on its side of the block.</summary>
     public void Move(PackagePort port, int offset)
     {
         var sameSide = draft.Ports.Where(p => p.isInput == port.isInput).ToList();
@@ -151,9 +143,9 @@ public sealed class PackagingPanel : MonoBehaviour
         nameField.onValueChanged.AddListener(value =>
         {
             if (!markingEdited) markingField.SetTextWithoutNotify(PackageDefinition.SuggestMarking(value));
-            Refresh();
+            RefreshProblemsOnly();
         });
-        markingField.onValueChanged.AddListener(_ => { markingEdited = true; Refresh(); });
+        markingField.onValueChanged.AddListener(_ => { markingEdited = true; RefreshProblemsOnly(); });
 
         Label(left, "Package block from above", -228);
         var previewCard = Box("Preview card", left, Card);
@@ -164,8 +156,8 @@ public sealed class PackagingPanel : MonoBehaviour
         var ports = new GameObject("Ports", typeof(RectTransform)).GetComponent<RectTransform>();
         ports.SetParent(panel.transform, false);
         Stretch(ports, new Vector2(0, 0), Vector2.one, new Vector2(508, 220), new Vector2(-48, -152));
-        inputList = PortColumn(ports, "Inputs", "Back of the block", InputTint, new Vector2(0, 0), new Vector2(.5f, 1), new Vector2(0, 0), new Vector2(-12, 0));
-        outputList = PortColumn(ports, "Outputs", "Front of the block", OutputTint, new Vector2(.5f, 0), new Vector2(1, 1), new Vector2(12, 0), Vector2.zero);
+        inputList = PortColumn(ports, "Inputs", "Back, left to right", InputTint, new Vector2(0, 0), new Vector2(.5f, 1), new Vector2(0, 0), new Vector2(-12, 0));
+        outputList = PortColumn(ports, "Outputs", "Front, left to right", OutputTint, new Vector2(.5f, 0), new Vector2(1, 1), new Vector2(12, 0), Vector2.zero);
 
         problems = Text("Problems", panel.transform, "", 22, new Color(1f, .62f, .55f), TextAlignmentOptions.TopLeft);
         problems.textWrappingMode = TextWrappingModes.Normal;
@@ -243,18 +235,17 @@ public sealed class PackagingPanel : MonoBehaviour
             var row = Box("Port " + port.name, list, Field);
             row.gameObject.AddComponent<LayoutElement>().preferredHeight = 56;
             var field = Input(row.rectTransform, "Port name", port.name, 16, 0, true);
-            Stretch(field.GetComponent<RectTransform>(), Vector2.zero, new Vector2(1, 1), new Vector2(6, 6), new Vector2(-246, -6));
+            Stretch(field.GetComponent<RectTransform>(), Vector2.zero, new Vector2(1, 1), new Vector2(6, 6), new Vector2(-166, -6));
             field.onValueChanged.AddListener(value => { port.name = value; RefreshProblemsOnly(); });
-            var up = ButtonWith(row.transform, "Up", "Up", new Color(.24f, .3f, .34f, 1), () => Move(port, -1));
-            Stretch((RectTransform)up.transform, new Vector2(1, 0), Vector2.one, new Vector2(-238, 6), new Vector2(-188, -6));
-            up.interactable = i > 0;
-            var down = ButtonWith(row.transform, "Down", "Dn", new Color(.24f, .3f, .34f, 1), () => Move(port, 1));
-            Stretch((RectTransform)down.transform, new Vector2(1, 0), Vector2.one, new Vector2(-184, 6), new Vector2(-134, -6));
-            down.interactable = i < ports.Count - 1;
-            var flip = ButtonWith(row.transform, "Direction", inputs ? "To output" : "To input",
-                inputs ? new Color(.25f, .45f, .35f, 1) : new Color(.26f, .36f, .55f, 1), () => ToggleDirection(port));
-            Stretch((RectTransform)flip.transform, new Vector2(1, 0), Vector2.one, new Vector2(-130, 6), new Vector2(-6, -6));
-            flip.GetComponentInChildren<TMP_Text>().fontSizeMax = 18;
+            // The list runs left to right across the block, as in the preview.
+            var color = new Color(.24f, .3f, .34f, 1);
+            var left = ButtonWith(row.transform, "Move left", "Left", color, () => Move(port, -1));
+            Stretch((RectTransform)left.transform, new Vector2(1, 0), Vector2.one, new Vector2(-160, 6), new Vector2(-85, -6));
+            left.interactable = i > 0;
+            var right = ButtonWith(row.transform, "Move right", "Right", color, () => Move(port, 1));
+            Stretch((RectTransform)right.transform, new Vector2(1, 0), Vector2.one, new Vector2(-81, 6), new Vector2(-6, -6));
+            right.interactable = i < ports.Count - 1;
+            foreach (var button in new[] { left, right }) button.GetComponentInChildren<TMP_Text>().fontSizeMax = 20;
         }
     }
 
@@ -325,6 +316,9 @@ public sealed class PackagingPanel : MonoBehaviour
         Stretch(text.rectTransform, Vector2.zero, Vector2.one);
         var placeholder = Text("Placeholder", area, "Type a name", compact ? 22 : 26, new Color(1, 1, 1, .35f), TextAlignmentOptions.MidlineLeft);
         Stretch(placeholder.rectTransform, Vector2.zero, Vector2.one);
+        // Set up while inactive: the input field connects its caret and text when enabled.
+        field.gameObject.SetActive(false);
+        field.raycastTarget = true;
         var input = field.gameObject.AddComponent<TMP_InputField>();
         input.textViewport = area;
         input.textComponent = text;
@@ -336,12 +330,14 @@ public sealed class PackagingPanel : MonoBehaviour
         input.customCaretColor = true;
         input.selectionColor = new Color(Accent.r, Accent.g, Accent.b, .35f);
         input.SetTextWithoutNotify(value);
+        field.gameObject.SetActive(true);
         return input;
     }
 
     private Button ButtonWith(Transform parent, string name, string label, Color color, UnityAction onClick)
     {
         var image = Box(name, parent, color);
+        image.raycastTarget = true; // Box is decorative by default; a button must receive clicks.
         var button = image.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         var colors = button.colors;

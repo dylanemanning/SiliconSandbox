@@ -12,6 +12,9 @@ public sealed class PackagingWandController : MonoBehaviour
     };
 
     public static bool IsConfirmationOpen { get; private set; }
+    private static int closedFrame = -1;
+    /// <summary>The key or click that closed the window must not also act on the game.</summary>
+    public static bool ClosedThisFrame => closedFrame == Time.frameCount;
 
     private readonly LineRenderer[] outlineEdges = new LineRenderer[12];
     private readonly Vector3[] outlineCorners = new Vector3[8];
@@ -19,7 +22,6 @@ public sealed class PackagingWandController : MonoBehaviour
     private Vector3Int secondCorner;
     private bool hasFirstCorner;
     private bool hasSecondCorner;
-    private bool confirmedArea;
     private bool toolActive;
     private GameObject outlineRoot;
     private PackagingPanel panel;
@@ -30,7 +32,6 @@ public sealed class PackagingWandController : MonoBehaviour
 
     public bool HasFirstCorner => hasFirstCorner;
     public bool HasSecondCorner => hasSecondCorner;
-    public bool IsAreaConfirmed => confirmedArea;
     public Vector3Int FirstCorner => firstCorner;
     public Vector3Int SecondCorner => secondCorner;
     public PackagingPanel Panel => panel;
@@ -40,6 +41,7 @@ public sealed class PackagingWandController : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
     {
+        closedFrame = -1;
         IsConfirmationOpen = false;
     }
 
@@ -53,7 +55,7 @@ public sealed class PackagingWandController : MonoBehaviour
         }
 
         toolActive = true;
-        if (IsConfirmationOpen || confirmedArea) return;
+        if (IsConfirmationOpen) return;
 
         Vector3Int? hoveredCorner = targetBlock != null
             ? GetCellAtHit(hit)
@@ -72,7 +74,7 @@ public sealed class PackagingWandController : MonoBehaviour
 
     public void SelectCorner(Vector3Int cell)
     {
-        if (IsConfirmationOpen || confirmedArea) return;
+        if (IsConfirmationOpen) return;
 
         if (!hasFirstCorner)
         {
@@ -195,8 +197,7 @@ public sealed class PackagingWandController : MonoBehaviour
         CloseConfirmation();
         PackageLibrary.Add(definition);
         LastCreated = definition;
-        confirmedArea = true;
-        RemoveOutline();
+        ClearSelection(); // ready to select another box straight away
         var player = GetComponent<Player>();
         if (player != null)
             player.ShowPlayerStatus($"Created package \"{definition.name}\". Find it in the inventory (E).");
@@ -212,6 +213,7 @@ public sealed class PackagingWandController : MonoBehaviour
 
     private void CloseConfirmation()
     {
+        closedFrame = Time.frameCount;
         IsConfirmationOpen = false;
         Time.timeScale = previousTimeScale;
         Cursor.lockState = previousCursorLockState;
@@ -225,7 +227,6 @@ public sealed class PackagingWandController : MonoBehaviour
         if (IsConfirmationOpen) CloseConfirmation();
         hasFirstCorner = false;
         hasSecondCorner = false;
-        confirmedArea = false;
         RemoveOutline();
     }
 

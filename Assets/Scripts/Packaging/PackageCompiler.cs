@@ -10,8 +10,8 @@
 //   - A wire run that touches nothing inside the box is a pass-through and is not
 //     a port.
 //   - Direction is inferred: something inside drives the port's net -> output;
-//     otherwise input. The player can rename ports, change direction and reorder
-//     them before creating the package.
+//     otherwise input. It follows from the circuit, so it can't be changed by hand.
+//     The player can rename and reorder ports before creating the package.
 //   - Clocks are not packaged yet: a package's internals have no clock of their own.
 //   - The source circuit stays in the world unchanged.
 

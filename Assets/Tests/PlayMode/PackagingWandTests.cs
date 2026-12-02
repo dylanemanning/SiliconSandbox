@@ -56,7 +56,7 @@ public class PackagingWandTests
         Assert.That(controller.LastDraft.IsValid, Is.False);
         Assert.That(GameObject.Find("ConfirmButton").GetComponent<Button>().interactable, Is.False);
         GameObject.Find("ConfirmButton").GetComponent<Button>().onClick.Invoke();
-        Assert.That(controller.IsAreaConfirmed, Is.False, "Nothing is packaged from an invalid box.");
+        Assert.That(controller.LastCreated, Is.Null, "Nothing is packaged from an invalid box.");
         Assert.That(controller.SecondCorner, Is.EqualTo(new Vector3Int(-2, 0, 1)));
 
         controller.CancelSelection();
@@ -68,7 +68,6 @@ public class PackagingWandTests
         controller.CancelSelection();
         Assert.That(controller.HasFirstCorner, Is.False);
         Assert.That(controller.HasSecondCorner, Is.False);
-        Assert.That(controller.IsAreaConfirmed, Is.False);
         Assert.That(controller.GetComponentsInChildren<LineRenderer>(), Is.Empty);
         yield return null;
     }
