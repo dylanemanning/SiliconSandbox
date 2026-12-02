@@ -8,9 +8,6 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
 
 // End to end in the gameplay scene: build a circuit with the real prefabs, select
 // it with the packaging wand, create the package in the packaging window, find it
@@ -43,8 +40,13 @@ public class PackagingGameplayTests : InputTestFixture
         if (Directory.Exists(libraryFolder)) Directory.Delete(libraryFolder, true);
     }
 
-#if UNITY_EDITOR
-    private static GameObject Prefab(string name) => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/" + name + ".prefab");
+    // The default hotbar holds every prefab used here, so the tests also run in a standalone player.
+    private static GameObject Prefab(string name)
+    {
+        var hotbar = Object.FindFirstObjectByType<Player>().hotbar;
+        return Enumerable.Range(0, hotbar.SlotCount).Select(i => hotbar.GetSlot(i).BlockPrefab)
+            .First(block => block != null && block.name == name).gameObject;
+    }
 
     private static GameObject Spawn(string prefab, Vector3Int cell, float yaw = 0)
         => Object.Instantiate(Prefab(prefab), cell, Quaternion.Euler(0, yaw, 0));
@@ -74,7 +76,7 @@ public class PackagingGameplayTests : InputTestFixture
         var image = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
         image.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
         image.Apply();
-        string folder = Path.Combine(Application.dataPath, "..", "Logs");
+        string folder = Application.isEditor ? Path.Combine(Application.dataPath, "..", "Logs") : Application.temporaryCachePath;
         Directory.CreateDirectory(folder);
         File.WriteAllBytes(Path.Combine(folder, file), image.EncodeToPNG());
         camera.targetTexture = null;
@@ -83,12 +85,10 @@ public class PackagingGameplayTests : InputTestFixture
         target.Release();
         if (canvas != null) canvas.renderMode = previousMode;
     }
-#endif
 
     [UnityTest]
     public IEnumerator WandBoxBecomesAnInventoryPackageThatWorksWhenPlaced()
     {
-#if UNITY_EDITOR
         WorldSaveSystem.PendingWorldName = "TC_Packaging_" + System.Guid.NewGuid().ToString("N");
         yield return SceneManager.LoadSceneAsync("SampleScene");
         yield return null; yield return null;
@@ -150,13 +150,8 @@ public class PackagingGameplayTests : InputTestFixture
         yield return null;
         Capture(view, "packaging-placed.png");
         LogAssert.NoUnexpectedReceived();
-#else
-        Assert.Ignore("Needs editor prefab access.");
-        yield break;
-#endif
     }
 
-#if UNITY_EDITOR
     // Moves the real pointer and clicks, so the window's raycasts are exercised.
     private IEnumerator ClickOn(Component target)
     {
@@ -193,12 +188,10 @@ public class PackagingGameplayTests : InputTestFixture
         yield return null;
         Assert.That(field.text, Is.EqualTo(text));
     }
-#endif
 
     [UnityTest]
     public IEnumerator MouseAndKeyboardOperateEveryPartOfTheWindow()
     {
-#if UNITY_EDITOR
         WorldSaveSystem.PendingWorldName = "TC_PackagingMouse_" + System.Guid.NewGuid().ToString("N");
         yield return SceneManager.LoadSceneAsync("SampleScene");
         yield return null; yield return null;
@@ -237,16 +230,11 @@ public class PackagingGameplayTests : InputTestFixture
         Release(keyboard.escapeKey); yield return null;
         Assert.That(PackagingWandController.IsConfirmationOpen, Is.False);
         Assert.That(PauseManager.IsPaused, Is.False);
-#else
-        Assert.Ignore("Needs editor prefab access.");
-        yield break;
-#endif
     }
 
     [UnityTest]
     public IEnumerator SavedWorldReloadsItsPackagesEvenWithoutTheLibraryFile()
     {
-#if UNITY_EDITOR
         string world = "TC_PackagingSave_" + System.Guid.NewGuid().ToString("N");
         try
         {
@@ -281,9 +269,5 @@ public class PackagingGameplayTests : InputTestFixture
             LogAssert.NoUnexpectedReceived();
         }
         finally { WorldSaveSystem.DeleteSavedWorld(world); }
-#else
-        Assert.Ignore("Needs editor prefab access.");
-        yield break;
-#endif
     }
 }
