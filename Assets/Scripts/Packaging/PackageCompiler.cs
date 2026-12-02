@@ -7,8 +7,7 @@
 //   - Ports come from the box boundary: a captured wire with an arm crossing the
 //     boundary, or a captured component pin on the boundary facing out. A pin or
 //     wire end deep inside the box is not exposed.
-//   - An input wire that crosses the boundary in several places gets one pin. An
-//     output wire gets a pin at every crossing, all carrying the same driver.
+//   - Each signal gets one pin, however many places it reaches the boundary.
 //   - A wire run that touches nothing inside the box is a pass-through and is not
 //     a port.
 //   - Direction is inferred: something inside drives the port's net -> output;
@@ -141,7 +140,8 @@ public static class PackageCompiler
         var probe = new PackageDefinition { id = "draft", name = "draft", size = size };
         probe.parts.AddRange(draft.Parts);
         Netlist netlist = InternalNetlist(probe, out var partCells);
-        var inputNetworks = new HashSet<int>();
+        // One pin per signal: the first place a signal reaches the boundary gets it.
+        var signals = new HashSet<(bool fromSource, int id)>();
         foreach (var (port, block) in candidates)
         {
             if (block is LogicWireBlock)
@@ -153,10 +153,10 @@ public static class PackageCompiler
                 bool loaded = HasSink(netlist, network);
                 if (!driven && !loaded) continue; // pass-through
                 port.isInput = !driven;
-                // Crossings of one input wire are one signal. A pin for each would drive
-                // the same wire inside and short it, so the first crossing gets the pin.
-                if (port.isInput && !inputNetworks.Add(network)) continue;
+                // Two input pins on one wire would also short it inside the package.
+                if (!signals.Add(SignalOf(netlist, network))) continue;
             }
+            else if (block is LogicSignalSource && !signals.Add((true, partCells[block.GridPosition - draft.Min]))) continue;
             draft.Ports.Add(port);
         }
         if (draft.Ports.Count == 0)
@@ -185,6 +185,16 @@ public static class PackageCompiler
             }
             else port.name = outputCount == 1 ? "Y" : "Y" + outputs++;
         }
+    }
+
+    // What tells one signal from another. A wire run is its own signal, except that
+    // both faces of a Constant Signal carry the same value, so the source is the signal.
+    private static (bool fromSource, int id) SignalOf(Netlist netlist, int network)
+    {
+        int driver = netlist.Networks[network].DriverNode;
+        if (driver >= 0 && netlist.PartList[netlist.NodeParts[driver]].Kind == PartKind.Source)
+            return (true, netlist.NodeParts[driver]);
+        return (false, network);
     }
 
     // True when a captured input pin faces a wire of the network.

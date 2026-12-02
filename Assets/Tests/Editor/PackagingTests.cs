@@ -255,23 +255,43 @@ public class PackagingTests : DriverFixture
         Assert.That(led.CurrentState, Is.EqualTo(0), "NOT 1");
     }
 
-    // An output wire may leave the box in several places: every pin carries the same driver.
+    // An output wire that leaves the box in several places is one signal too.
     [Test]
-    public void OutputWireCrossingTheBoxEdgeTwiceKeepsBothPins()
+    public void OutputWireCrossingTheBoxEdgeTwiceBecomesOneWorkingPin()
     {
         FootprintGate(GateType.Not, 0, 0, 0, 0, Vector3Int.one);
         WireAlong(0, 0, 1, Vector3Int.left, Vector3Int.right, Vector3Int.back);
         PackageDraft draft = PackageCompiler.Analyze(Vector3Int.zero, new Vector3Int(0, 0, 1), AllPlaced());
-        Assert.That(draft.Ports.Select(p => p.name), Is.EqualTo(new[] { "A", "Y0", "Y1" }));
+        Assert.That(draft.Ports.Select(p => p.name), Is.EqualTo(new[] { "A", "Y" }));
 
         if (!SimulationDriver.SimulationAvailable) Assert.Ignore("Needs the native SiliconPlugin (Windows or macOS).");
         var definition = draft.Build("Inverter", "INV");
         PackageLibrary.Add(definition);
         DestroyCreatedObjects();
         var package = PlacePackage(definition, new Vector3Int(10, 0, 0), 0);
-        var first = Led(10, 0, 1);
-        var second = Led(11, 0, 1);
+        var led = Led(10, 0, 1);
         Driver.Simulate(AllPlaced().Append(package));
-        Assert.That(new[] { first.CurrentState, second.CurrentState }, Is.EqualTo(new[] { 1, 1 }));
+        Assert.That(led.CurrentState, Is.EqualTo(1), "NOT 0");
+    }
+
+    // Both faces of a Constant Signal carry the same value, through a wire or not.
+    [Test]
+    public void ConstantSignalReachingTheBoxEdgeOnBothFacesBecomesOnePin()
+    {
+        Source(0, 0, 0, 1);
+        Assert.That(PackageCompiler.Analyze(Vector3Int.zero, Vector3Int.zero, AllPlaced()).Ports.Count, Is.EqualTo(1));
+
+        WireAlong(0, 0, 1, Vector3Int.back, Vector3Int.forward);
+        Assert.That(PackageCompiler.Analyze(Vector3Int.zero, Vector3Int.forward, AllPlaced()).Ports.Count, Is.EqualTo(1));
+    }
+
+    // Different signals keep their own pins even when they have the same value.
+    [Test]
+    public void SeparateOutputsKeepTheirOwnPins()
+    {
+        FootprintGate(GateType.Not, 0, 0, 0, 0, Vector3Int.one);
+        FootprintGate(GateType.Not, 1, 0, 0, 0, Vector3Int.one);
+        PackageDraft draft = PackageCompiler.Analyze(Vector3Int.zero, Vector3Int.right, AllPlaced());
+        Assert.That(draft.Ports.Select(p => p.name), Is.EqualTo(new[] { "A", "B", "Y0", "Y1" }));
     }
 }
