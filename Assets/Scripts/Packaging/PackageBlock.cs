@@ -17,6 +17,10 @@ public class PackageBlock : LogicSignalBlock
     private static readonly Color PinLow = new Color(.5f, .5f, .5f);
     private static readonly Color PinHigh = new Color(.35f, .85f, .45f);
 
+    // The same input and output colours as the packaging window's preview.
+    private static readonly Color InputName = new Color(.55f, .74f, 1f);
+    private static readonly Color OutputName = new Color(.5f, .9f, .6f);
+
     private readonly List<Renderer> pins = new List<Renderer>();
     private int[] portStates = new int[0];
     private bool built;
@@ -111,20 +115,17 @@ public class PackageBlock : LogicSignalBlock
         Part("Package ring left", PrimitiveType.Cube, new Vector3(centerX - ringWidth * .5f, .465f, 0), new Vector3(.025f, .01f, ringDepth), ringMaterial);
         Part("Package ring right", PrimitiveType.Cube, new Vector3(centerX + ringWidth * .5f, .465f, 0), new Vector3(.025f, .01f, ringDepth), ringMaterial);
 
-        // The marking, readable from behind the block (the side the player places it from).
-        var label = new GameObject("Package marking", typeof(TextMeshPro));
-        label.transform.SetParent(transform, false);
-        label.transform.localPosition = new Vector3(centerX, .475f, 0);
-        label.transform.localRotation = Quaternion.Euler(90, 0, 0);
-        var text = label.GetComponent<TextMeshPro>();
-        text.text = string.IsNullOrEmpty(definition.marking) ? definition.name : definition.marking;
-        text.alignment = TextAlignmentOptions.Center;
-        text.enableAutoSizing = true;
-        text.fontSizeMin = .5f;
-        text.fontSizeMax = 3.5f;
-        text.color = new Color(.92f, .95f, .92f);
-        text.rectTransform.sizeDelta = new Vector2(ringWidth - .1f, ringDepth - .12f);
-        text.textWrappingMode = TextWrappingModes.NoWrap;
+        // The marking across the middle, and each pin's name beside its pin. All are
+        // readable from behind the block (the side the player places it from).
+        TopText("Package marking", string.IsNullOrEmpty(definition.marking) ? definition.name : definition.marking,
+            new Vector2(centerX, 0), new Vector2(ringWidth - .1f, .28f), 3.5f, new Color(.92f, .95f, .92f));
+        for (int i = 0; i < definition.ports.Count; i++)
+        {
+            var (offset, face) = definition.LocalPort(i);
+            TopText("Pin name " + definition.ports[i].name, definition.ports[i].name,
+                new Vector2(offset.x, face.z * .25f), new Vector2(width == 1 ? ringWidth - .06f : .8f, .18f), 1.8f,
+                definition.ports[i].isInput ? InputName : OutputName);
+        }
 
         // Pins, matching the models' diameter 0.33 and short protrusion.
         pins.Clear();
@@ -137,6 +138,23 @@ public class PackageBlock : LogicSignalBlock
             pins.Add(pin.GetComponent<Renderer>());
         }
         System.Array.Resize(ref portStates, definition.ports.Count);
+    }
+
+    private void TopText(string name, string value, Vector2 position, Vector2 size, float maxFontSize, Color color)
+    {
+        var label = new GameObject(name, typeof(TextMeshPro));
+        label.transform.SetParent(transform, false);
+        label.transform.localPosition = new Vector3(position.x, .475f, position.y);
+        label.transform.localRotation = Quaternion.Euler(90, 0, 0);
+        var text = label.GetComponent<TextMeshPro>();
+        text.text = value;
+        text.alignment = TextAlignmentOptions.Center;
+        text.enableAutoSizing = true;
+        text.fontSizeMin = .3f;
+        text.fontSizeMax = maxFontSize;
+        text.color = color;
+        text.rectTransform.sizeDelta = size;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private GameObject Part(string name, PrimitiveType type, Vector3 position, Vector3 scale, Material material)

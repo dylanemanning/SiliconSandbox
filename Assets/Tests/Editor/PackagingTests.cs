@@ -294,4 +294,32 @@ public class PackagingTests : DriverFixture
         PackageDraft draft = PackageCompiler.Analyze(Vector3Int.zero, Vector3Int.right, AllPlaced());
         Assert.That(draft.Ports.Select(p => p.name), Is.EqualTo(new[] { "A", "B", "Y0", "Y1" }));
     }
+
+    // Y = A AND NOT B. Moving B to the left must move its signal with its name.
+    [Test]
+    public void MovingPinsKeepsEachNameOnItsOwnSignal()
+    {
+        FootprintGate(GateType.And, 0, 0, 1, 0, new Vector3Int(2, 1, 2));
+        FootprintGate(GateType.Not, 1, 0, 0, 0, Vector3Int.one);
+        WireAlong(0, 0, 0, Vector3Int.forward, Vector3Int.back);
+        PackageDraft draft = PackageCompiler.Analyze(Vector3Int.zero, new Vector3Int(1, 0, 2), AllPlaced());
+        Assert.That(draft.Ports.Select(p => p.name), Is.EqualTo(new[] { "A", "B", "Y" }));
+        (draft.Ports[0], draft.Ports[1]) = (draft.Ports[1], draft.Ports[0]);
+
+        if (!SimulationDriver.SimulationAvailable) Assert.Ignore("Needs the native SiliconPlugin (Windows or macOS).");
+        var definition = draft.Build("A and not B", "ANB");
+        Assert.That(definition.ports.Select(p => p.name), Is.EqualTo(new[] { "B", "A", "Y" }));
+        PackageLibrary.Add(definition);
+        DestroyCreatedObjects();
+        var package = PlacePackage(definition, new Vector3Int(10, 0, 0), 0);
+        var b = Source(10, 0, -1);
+        var a = Source(11, 0, -1);
+        var led = Led(10, 0, 1);
+        foreach (var (aValue, bValue) in new[] { (0, 0), (0, 1), (1, 0), (1, 1) })
+        {
+            a.SetState(aValue); b.SetState(bValue);
+            Driver.Simulate(AllPlaced().Append(package));
+            Assert.That(led.CurrentState, Is.EqualTo(aValue == 1 && bValue == 0 ? 1 : 0), $"A={aValue} B={bValue}");
+        }
+    }
 }

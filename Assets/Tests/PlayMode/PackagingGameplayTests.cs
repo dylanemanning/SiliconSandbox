@@ -51,6 +51,15 @@ public class PackagingGameplayTests : InputTestFixture
     private static GameObject Spawn(string prefab, Vector3Int cell, float yaw = 0)
         => Object.Instantiate(Prefab(prefab), cell, Quaternion.Euler(0, yaw, 0));
 
+    // Signals move one gate per tick, so wait for the simulation rather than for a
+    // time: one slow frame can use up a short wait before the first tick has run.
+    private static IEnumerator Settle()
+    {
+        for (int i = 0; i < 5; i++) yield return null;
+        for (int i = 0; i < 5000 && !SimulationDriver.Instance.IsSettled; i++) yield return null;
+        Assert.That(SimulationDriver.Instance.IsSettled, Is.True, "The circuit must settle.");
+    }
+
     private static void Wire(Vector3Int cell)
     {
         Spawn("Wires", cell).GetComponent<LogicWireBlock>().SetEndpointMask(
@@ -134,19 +143,37 @@ public class PackagingGameplayTests : InputTestFixture
         var a = Spawn("Voltage Source", new Vector3Int(50, 1, 39)).GetComponent<LogicSignalSource>();
         var b = Spawn("Voltage Source", new Vector3Int(51, 1, 39)).GetComponent<LogicSignalSource>();
         var led = Spawn("Viewer Block", new Vector3Int(50, 1, 41)).GetComponent<StateViewerBlock>();
-        yield return new WaitForSeconds(.3f); // Signals move one gate per tick, 20 ticks a second.
+        yield return Settle();
         if (SimulationDriver.SimulationAvailable)
         {
             Assert.That(led.SignalState, Is.EqualTo(1), "0 NAND 0 = 1");
             a.SetState(1); b.SetState(1);
-            yield return new WaitForSeconds(.3f);
+            yield return Settle();
             Assert.That(led.SignalState, Is.EqualTo(0), "1 NAND 1 = 0");
             Assert.That(package.PortState(2), Is.EqualTo(0));
         }
 
+        // Every pin is named on top of the block, beside the pin itself.
+        for (int i = 0; i < definition.ports.Count; i++)
+        {
+            var (offset, face) = definition.LocalPort(i);
+            var label = package.GetComponentsInChildren<TextMeshPro>().Single(t => t.name == "Pin name " + definition.ports[i].name);
+            Assert.That(label.text, Is.EqualTo(definition.ports[i].name));
+            Assert.That(label.transform.localPosition.x, Is.EqualTo(offset.x).Within(.01f));
+            Assert.That(Mathf.Sign(label.transform.localPosition.z), Is.EqualTo(face.z), "Names sit on their pin's side.");
+        }
+
         var view = player.cameraSettings.camera;
         player.enabled = false;
-        view.transform.SetPositionAndRotation(new Vector3(50.5f, 4f, 36.2f), Quaternion.Euler(45, 0, 0));
+        // A wider block with longer names next to it, for the review picture.
+        var wide = definition.Clone();
+        wide.id = System.Guid.NewGuid().ToString("D"); wide.marking = "REV_2X1_MUX";
+        wide.ports.Insert(2, new PackagePort { isInput = true, insideCell = new Vector3Int(9, 0, 9), outward = Vector3Int.right });
+        string[] names = { "BIT0", "BIT1", "SEL", "OUT" };
+        for (int i = 0; i < names.Length; i++) wide.ports[i].name = names[i];
+        PackageLibrary.Add(wide);
+        PackageLibrary.CreateInstance(wide, new Vector3(53, 1, 40), Quaternion.identity);
+        view.transform.SetPositionAndRotation(new Vector3(52.5f, 4.6f, 36.8f), Quaternion.Euler(50, 0, 0));
         yield return null;
         Capture(view, "packaging-placed.png");
         LogAssert.NoUnexpectedReceived();
@@ -258,7 +285,8 @@ public class PackagingGameplayTests : InputTestFixture
 
             WorldSaveSystem.PendingWorldName = world;
             yield return SceneManager.LoadSceneAsync("SampleScene");
-            yield return new WaitForSeconds(.5f);
+            for (int i = 0; i < 8; i++) yield return null;
+            yield return Settle();
             var package = Object.FindObjectsByType<PackageBlock>(FindObjectsSortMode.None).Single();
             Assert.That(package.PackageId, Is.EqualTo(definition.id));
             Assert.That(package.GridPosition, Is.EqualTo(new Vector3Int(50, 1, 40)));
