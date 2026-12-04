@@ -77,6 +77,7 @@ public class SimulationDriver : MonoBehaviour
     // Networks store value | (error ? 2 : 0).
     private int[] shownNode = Array.Empty<int>();
     private int[] shownNetwork = Array.Empty<int>();
+    private readonly HashSet<int> litByExtraInput = new HashSet<int>();
 
     private bool engineLoaded;   // this circuit is loaded and can be ticked
     private bool engineHolds;    // the plugin holds a circuit we loaded (to unload)
@@ -85,6 +86,9 @@ public class SimulationDriver : MonoBehaviour
 
     /// <summary>The netlist the driver is simulating, for debugging and tests.</summary>
     public Netlist LastNetlist => netlist;
+
+    /// <summary>A node's current value, indexed like LastNetlist, for debugging and tests.</summary>
+    public int NodeState(int node) => states[node];
 
     /// <summary>
     /// How the last load went. HasFeedbackLoop is information only: loops are
@@ -217,6 +221,11 @@ public class SimulationDriver : MonoBehaviour
         Fill(shownNetwork, -1);
 
         LoadIntoEngine();
+        if (engineLoaded)
+        {
+            // Sources captured inside packages have no block to read; their value is fixed.
+            foreach (var source in netlist.FixedSourceStates) states[source.Key] = source.Value;
+        }
         ReadSources();
         // LEDs have no delay, so one that was just connected or cut off shows
         // its new net at once, not on the next tick. (Gates keep their carried
@@ -311,24 +320,34 @@ public class SimulationDriver : MonoBehaviour
 
     // Keep the value of every node whose block is still in the circuit, so an
     // edit elsewhere doesn't reset a latch. Node indices change on every
-    // rebuild, so the match is by block.
+    // rebuild, so the match is by block. A package owns many nodes, always
+    // expanded in the same order, so its nodes are matched by their order too.
     private void CarryOver(Netlist previous, int[] previousStates)
     {
         if (previous == null || previousStates.Length == 0) return;
 
-        var carried = new Dictionary<LogicSignalBlock, int>();
+        var carried = new Dictionary<(LogicSignalBlock block, int index), int>();
+        var seen = new Dictionary<LogicSignalBlock, int>();
         int count = Math.Min(previous.NodeCount, previousStates.Length);
         for (int node = 0; node < count; node++)
         {
             LogicSignalBlock block = previous.NodeBlock(node);
-            if (block != null) carried[block] = previousStates[node];
+            if (block != null) carried[(block, NextIndex(seen, block))] = previousStates[node];
         }
 
+        seen.Clear();
         for (int node = 0; node < netlist.NodeCount; node++)
         {
             LogicSignalBlock block = netlist.NodeBlock(node);
-            if (block != null && carried.TryGetValue(block, out int value)) states[node] = value;
+            if (block != null && carried.TryGetValue((block, NextIndex(seen, block)), out int value)) states[node] = value;
         }
+    }
+
+    private static int NextIndex(Dictionary<LogicSignalBlock, int> seen, LogicSignalBlock block)
+    {
+        seen.TryGetValue(block, out int index);
+        seen[block] = index + 1;
+        return index;
     }
 
     private void IndexNodes()
@@ -473,9 +492,19 @@ public class SimulationDriver : MonoBehaviour
     {
         if (netlist == null) return;
 
+        // An LED with several inputs lights when any is on. The engine knows only
+        // its first input and rewrites the LED's state every tick, so the OR is
+        // applied to what is shown and never written back into states.
+        litByExtraInput.Clear();
+        foreach ((int led, int driver) in netlist.ExtraOutputFeeds)
+            if (states[driver] != 0) litByExtraInput.Add(led);
+
+        foreach ((PackageBlock package, int port, int node) in netlist.PackagePorts)
+            if (package != null) package.SetPortState(port, node >= 0 ? states[node] : 0);
+
         for (int node = 0; node < netlist.NodeCount; node++)
         {
-            int value = states[node];
+            int value = litByExtraInput.Contains(node) ? 1 : states[node];
             if (shownNode[node] == value) continue;
 
             LogicSignalBlock block = netlist.NodeBlock(node);
