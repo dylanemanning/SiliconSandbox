@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using TMPro;
 
 public class PauseManager : MonoBehaviour
@@ -16,6 +17,7 @@ public class PauseManager : MonoBehaviour
         IsPaused = false;
         pausePanel.SetActive(false);
 
+        EnsureBackupsButton();
         EnsureMenuStyler();
         menuStyler.ApplyTo(pausePanel.transform);
 
@@ -57,6 +59,7 @@ public class PauseManager : MonoBehaviour
         menuStyler.ApplyTo(pausePanel.transform);
         UpdateCurrentWorldNameLabel();
         pausePanel.SetActive(true);
+        LayOutPausePanel();
 
         Time.timeScale = 0f;
 
@@ -107,6 +110,112 @@ public class PauseManager : MonoBehaviour
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+    }
+
+    // Pause panel, top down: the title (MainMenuStyler places it), the world
+    // name right under it, then the button column hanging below that. The pause
+    // canvas uses constant pixel size, so in a small window the column can reach
+    // the hotbar at the bottom of the screen; it is then scaled down until its
+    // last button clears the hotbar.
+    private const float WorldNameHeight = 44f;
+    private const float ButtonsGap = 16f;
+    private const float HotbarClearance = 16f;
+    private const float MinimumButtonScale = 0.4f;
+
+    private void LayOutPausePanel()
+    {
+        if (pausePanel == null) return;
+        RectTransform buttons = pausePanel.transform.Find("Button Container") as RectTransform;
+        if (buttons == null) return;
+        RectTransform title = pausePanel.transform.Find("Title") as RectTransform;
+        RectTransform worldName = pausePanel.transform.Find("currentWorldName") as RectTransform;
+
+        // Distance down from the panel's top edge where the next element starts.
+        float y = title != null ? title.anchoredPosition.y - title.pivot.y * title.rect.height : -212f;
+
+        if (worldName != null)
+        {
+            AnchorToTop(worldName);
+            worldName.sizeDelta = new Vector2(Mathf.Max(worldName.sizeDelta.x, 750f), WorldNameHeight);
+            worldName.anchoredPosition = new Vector2(0f, y);
+            y -= WorldNameHeight;
+        }
+
+        AnchorToTop(buttons);
+        buttons.anchoredPosition = new Vector2(0f, y - ButtonsGap);
+        buttons.localScale = Vector3.one;
+        Canvas.ForceUpdateCanvases();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(buttons);
+
+        // Overlay canvas: world corners are screen pixels (y up from the bottom).
+        var corners = new Vector3[4];
+        buttons.GetWorldCorners(corners);
+        float top = corners[1].y;
+        float bottom = corners[0].y;
+        float floor = HotbarTopOnScreen() + HotbarClearance;
+        if (bottom < floor && top > floor && top > bottom)
+        {
+            float scale = Mathf.Max(MinimumButtonScale, (top - floor) / (top - bottom));
+            buttons.localScale = new Vector3(scale, scale, 1f);
+        }
+    }
+
+    private static void AnchorToTop(RectTransform rect)
+    {
+        rect.anchorMin = new Vector2(0.5f, 1f);
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+    }
+
+    // Screen y of the top of the hotbar (0 when there is none).
+    private static float HotbarTopOnScreen()
+    {
+        float top = 0f;
+        var corners = new Vector3[4];
+        foreach (HotbarSlot slot in FindObjectsByType<HotbarSlot>(FindObjectsSortMode.None))
+        {
+            if (!slot.isActiveAndEnabled || !(slot.transform is RectTransform slotRect)) continue;
+            slotRect.GetWorldCorners(corners);
+            top = Mathf.Max(top, corners[1].y);
+        }
+        return top;
+    }
+
+    // Pause menu Backups button: save, go to the main menu and open this
+    // world's Backups panel there. Backups are managed from the main menu so a
+    // restore never happens while the world is open (WorldBackups.Restore).
+    public void OpenBackups()
+    {
+        WorldSaveSystem saveSystem = WorldSaveSystem.Instance;
+        string worldName = saveSystem != null ? saveSystem.WorldName : null;
+        if (saveSystem != null) saveSystem.SaveNow();
+        WorldBackupsPanel.PendingWorldName = worldName;
+        ReturnToMainMenu();
+    }
+
+    // Adds a Backups button above Return to Main Menu, copied from that button
+    // so it matches. Done in code so the scene file doesn't need editing.
+    private void EnsureBackupsButton()
+    {
+        if (pausePanel == null || pausePanel.transform.Find("Button Container/BackupsButton") != null) return;
+
+        Button template = null;
+        foreach (Button candidate in pausePanel.GetComponentsInChildren<Button>(true))
+        {
+            for (int index = 0; index < candidate.onClick.GetPersistentEventCount(); index++)
+            {
+                if (candidate.onClick.GetPersistentMethodName(index) == nameof(ReturnToMainMenu)) template = candidate;
+            }
+        }
+        if (template == null) return;
+
+        Button backups = Instantiate(template, template.transform.parent);
+        backups.name = "BackupsButton";
+        backups.onClick = new Button.ButtonClickedEvent();
+        backups.onClick.AddListener(OpenBackups);
+        backups.transform.SetSiblingIndex(template.transform.GetSiblingIndex());
+        TMP_Text label = backups.GetComponentInChildren<TMP_Text>(true);
+        if (label != null) label.text = "Backups";
     }
 
     public void ReturnToMainMenu()

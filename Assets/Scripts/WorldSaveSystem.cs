@@ -59,12 +59,15 @@ public class WorldSaveSystem : MonoBehaviour
     [SerializeField] private GameObject[] blockPrefabs = Array.Empty<GameObject>();
     [SerializeField] private Transform worldRoot;
     [SerializeField] private float autosaveDelay = 0.5f;
+    [Tooltip("Seconds between automatic backups while the world is open (NFR-7). 0 turns them off.")]
+    [SerializeField] private float autoBackupInterval = WorldBackups.AutoBackupIntervalSeconds;
 
     public string WorldName { get; private set; }
     private bool savePending;
     private float saveAt;
     private bool isLoading;
     private bool saveBlocked;
+    private float nextAutoBackupAt;
 
     private string SaveDirectory => Path.Combine(Application.persistentDataPath, "Worlds");
 
@@ -123,6 +126,7 @@ public class WorldSaveSystem : MonoBehaviour
 
     private void Start()
     {
+        nextAutoBackupAt = Time.unscaledTime + autoBackupInterval;
         string filePath = GetSavePath(WorldName);
         if (File.Exists(filePath))
         {
@@ -137,6 +141,22 @@ public class WorldSaveSystem : MonoBehaviour
         {
             SaveNow();
         }
+
+        if (autoBackupInterval > 0f && Time.unscaledTime >= nextAutoBackupAt)
+        {
+            nextAutoBackupAt = Time.unscaledTime + autoBackupInterval;
+            CreateAutoBackup();
+        }
+    }
+
+    // NFR-7: save, then copy the save into the world's backups. Skipped while
+    // the save is unavailable, and by WorldBackups when nothing has changed.
+    private void CreateAutoBackup()
+    {
+        if (isLoading || saveBlocked) return;
+        SaveNow();
+        BackupResult result = WorldBackups.CreateAutoBackup(WorldName);
+        if (!result.Success) Debug.LogWarning($"Autosave backup of '{WorldName}' failed: {result.Error}");
     }
 
     public void MarkDirty()
@@ -220,13 +240,18 @@ public class WorldSaveSystem : MonoBehaviour
         {
             if (!File.Exists(filePath)) return false;
             File.Delete(filePath);
-            return true;
         }
         catch (Exception exception)
         {
             Debug.LogError($"Could not delete world '{worldName}': {exception.Message}");
             return false;
         }
+
+        // A deleted world's backups go with it. The world itself is already
+        // gone, so a failure here is only a warning.
+        BackupResult backups = WorldBackups.DeleteAll(worldName);
+        if (!backups.Success) Debug.LogWarning(backups.Error);
+        return true;
     }
 
     private IEnumerator LoadAfterWorldGeneration(string filePath)
@@ -317,6 +342,10 @@ public class WorldSaveSystem : MonoBehaviour
             wire.SetEndpointMask(WireTopology.WholeMask(wire.EndpointMask));
         savePending = false;
         isLoading = false;
+
+        // Backup of the world as it was opened, so a bad session can be undone.
+        BackupResult openBackup = WorldBackups.CreateOpenBackup(WorldName);
+        if (!openBackup.Success) Debug.LogWarning($"Could not back up '{WorldName}' on opening: {openBackup.Error}");
     }
 
     private static void RestoreWireTopology(Dictionary<LogicWireBlock, LegacySavedBlock> restoredWires, int version)
