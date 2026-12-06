@@ -692,15 +692,58 @@ public class ProjectSelectionTests
     [Test]
     public void WorldJsonValidationRejectsExcessiveFileSizeAndBlockCount()
     {
-        string oversizedJson = "{" + new string(' ', WorldFileValidator.MaxFileSizeBytes) + "}";
-        Assert.IsFalse(WorldFileValidator.TryValidate(oversizedJson, out string sizeError));
-        StringAssert.Contains("smaller", sizeError);
+        string oversizedPath = Path.Combine(worldsDirectory, "TC_OversizedImport.json");
+        try
+        {
+            using (FileStream stream = new FileStream(oversizedPath, FileMode.Create, FileAccess.Write))
+            {
+                stream.SetLength((long)WorldFileValidator.MaxFileSizeBytes + 1);
+            }
+            Assert.IsFalse(WorldFileValidator.TryReadFile(oversizedPath, out _, out string sizeError));
+            StringAssert.Contains("64 MiB", sizeError);
+        }
+        finally
+        {
+            if (File.Exists(oversizedPath)) File.Delete(oversizedPath);
+        }
 
         string tooManyBlocks =
             "{\"version\":4,\"worldName\":\"Too many\",\"blocks\":[" +
             string.Join(",", Enumerable.Repeat("null", WorldFileValidator.MaxBlocks + 1)) + "]}";
         Assert.IsFalse(WorldFileValidator.TryValidate(tooManyBlocks, out string blockError));
         StringAssert.Contains("too many blocks", blockError);
+    }
+
+    [Test]
+    public void WorldJsonValidationAcceptsMoreThanTheLegacyBlockLimit()
+    {
+        const string block =
+            "{\"prefabName\":\"Cube\",\"position\":{\"x\":0,\"y\":1,\"z\":2}," +
+            "\"rotation\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1},\"scale\":{\"x\":1,\"y\":1,\"z\":1}," +
+            "\"footprintSize\":{\"x\":1,\"y\":1,\"z\":1},\"isGround\":false," +
+            "\"hasWireEndpointMask\":false,\"wireEndpointMask\":0,\"hasSourceState\":false,\"sourceState\":0}";
+        string json =
+            "{\"version\":4,\"worldName\":\"Larger import\",\"blocks\":[" +
+            string.Join(",", Enumerable.Repeat(block, 257)) + "]}";
+
+        Assert.IsTrue(WorldFileValidator.TryValidate(json, out string error), error);
+    }
+
+    [UnityTest]
+    public IEnumerator ExistingSavedWorldDoesNotRunImportNameValidation()
+    {
+        const string worldName = "TC_ExistingWorldNameBeyondImportLimit";
+        string path = Path.Combine(worldsDirectory, worldName + ".json");
+        File.WriteAllText(path, "{\"version\":4,\"worldName\":\"" + worldName + "\",\"blocks\":[]}");
+        WorldSaveSystem.ConsumePendingLoadError();
+        WorldSaveSystem.PendingWorldName = worldName;
+
+        yield return LoadGameplay();
+        for (int frame = 0; frame < 5; frame++) yield return null;
+
+        Assert.IsNotNull(WorldSaveSystem.Instance);
+        Assert.AreEqual(worldName, WorldSaveSystem.Instance.WorldName);
+        Assert.IsNull(WorldSaveSystem.ConsumePendingLoadError());
     }
 
     // ---------------------------------------------------------

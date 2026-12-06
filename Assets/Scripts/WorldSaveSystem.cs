@@ -285,16 +285,10 @@ public class WorldSaveSystem : MonoBehaviour
             return false;
         }
 
-        if (!WorldFileValidator.TryReadFile(sourcePath, out string json, out error) ||
-            !WorldFileValidator.TryValidate(json, out error))
-        {
-            return false;
-        }
-
         string temporaryPath = destinationPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            LoadedWorld save = JsonUtility.FromJson<LoadedWorld>(json);
+            LoadedWorld save = JsonUtility.FromJson<LoadedWorld>(File.ReadAllText(sourcePath));
             if (save == null || save.blocks == null)
             {
                 error = $"The saved world '{sourceWorldName}' could not be decoded.";
@@ -514,13 +508,20 @@ public class WorldSaveSystem : MonoBehaviour
     {
         yield return null;
 
-        if (!WorldFileValidator.TryReadFile(filePath, out string json, out string error) ||
-            !WorldFileValidator.TryValidate(json, out error))
+        string json;
+        try
         {
-            AbortWorldLoad($"The world file failed validation: {error}");
+            json = File.ReadAllText(filePath);
+        }
+        catch (Exception exception) when (
+            exception is IOException ||
+            exception is UnauthorizedAccessException)
+        {
+            AbortWorldLoad($"The world file could not be read: {exception.Message}");
             yield break;
         }
 
+        string error;
         LoadedWorld save;
         try
         {
@@ -543,6 +544,12 @@ public class WorldSaveSystem : MonoBehaviour
             AbortWorldLoad("The save's worldName does not match the selected world.");
             yield break;
         }
+
+        bool validateImportLimits = string.Equals(
+            pendingImportedWorldName,
+            WorldName,
+            StringComparison.Ordinal
+        );
 
         // A world carries definitions for package blocks it uses, so restore those
         // definitions before resolving package prefabs for validation.
@@ -623,19 +630,19 @@ public class WorldSaveSystem : MonoBehaviour
             if (savedWire != null) wireCount++;
         }
 
-        if (gateCount > WorldFileValidator.MaxGates)
+        if (validateImportLimits && gateCount > WorldFileValidator.MaxGates)
         {
             AbortWorldLoad(
-                $"The world contains {gateCount} gates; the development limit is {WorldFileValidator.MaxGates}."
+                $"The imported world contains {gateCount} gates; the import limit is {WorldFileValidator.MaxGates}."
             );
             yield break;
         }
-        if (wireCount > WorldFileValidator.MaxWireBlocks)
+        if (validateImportLimits && wireCount > WorldFileValidator.MaxWireBlocks)
         {
-            AbortWorldLoad($"The world contains {wireCount} wire blocks; the development limit is {WorldFileValidator.MaxWireBlocks}.");
+            AbortWorldLoad($"The imported world contains {wireCount} wire blocks; the import limit is {WorldFileValidator.MaxWireBlocks}.");
             yield break;
         }
-        if (!ValidateCircuitComplexity(save, out error))
+        if (validateImportLimits && !ValidateCircuitComplexity(save, out error))
         {
             AbortWorldLoad(error);
             yield break;
@@ -752,12 +759,12 @@ public class WorldSaveSystem : MonoBehaviour
             Netlist netlist = NetlistBuilder.FromBlocks(logicBlocks);
             if (netlist.NodeCount > WorldFileValidator.MaxLogicNodes)
             {
-                error = $"The world contains too many logic nodes. The development limit is {WorldFileValidator.MaxLogicNodes}.";
+                error = $"The imported world contains too many logic nodes. The import limit is {WorldFileValidator.MaxLogicNodes}.";
                 return false;
             }
             if (netlist.Connections.Length > WorldFileValidator.MaxConnections)
             {
-                error = $"The world contains too many logic connections. The development limit is {WorldFileValidator.MaxConnections}.";
+                error = $"The imported world contains too many logic connections. The import limit is {WorldFileValidator.MaxConnections}.";
                 return false;
             }
 

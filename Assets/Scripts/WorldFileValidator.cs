@@ -6,12 +6,12 @@ using System.Text;
 
 public static class WorldFileValidator
 {
-    public const int MaxFileSizeBytes = 1024 * 1024;
-    public const int MaxBlocks = 256;
-    public const int MaxWireBlocks = 128;
-    public const int MaxGates = 32;
-    public const int MaxConnections = 128;
-    public const int MaxLogicNodes = 96;
+    public const int MaxFileSizeBytes = 64 * 1024 * 1024;
+    public const int MaxBlocks = 50000;
+    public const int MaxWireBlocks = 40000;
+    public const int MaxGates = 10000;
+    public const int MaxConnections = 200000;
+    public const int MaxLogicNodes = 50000;
 
     private const int MaxJsonDepth = 32;
     private const int MaxWorldCoordinate = 10000;
@@ -38,7 +38,7 @@ public static class WorldFileValidator
             {
                 if (stream.Length > MaxFileSizeBytes)
                 {
-                    error = $"World files must be {MaxFileSizeBytes / 1024} KB or smaller.";
+                    error = $"World files must be {MaxFileSizeBytes / 1024 / 1024} MiB or smaller.";
                     return false;
                 }
 
@@ -50,7 +50,7 @@ public static class WorldFileValidator
                     {
                         if (contents.Length + bytesRead > MaxFileSizeBytes)
                         {
-                            error = $"World files must be {MaxFileSizeBytes / 1024} KB or smaller.";
+                            error = $"World files must be {MaxFileSizeBytes / 1024 / 1024} MiB or smaller.";
                             return false;
                         }
                         contents.Write(buffer, 0, bytesRead);
@@ -82,7 +82,7 @@ public static class WorldFileValidator
         }
         if (Encoding.UTF8.GetByteCount(json) > MaxFileSizeBytes)
         {
-            error = $"World files must be {MaxFileSizeBytes / 1024} KB or smaller.";
+            error = $"World files must be {MaxFileSizeBytes / 1024 / 1024} MiB or smaller.";
             return false;
         }
 
@@ -125,7 +125,7 @@ public static class WorldFileValidator
         }
         if (blocks.Count > MaxBlocks)
         {
-            error = $"The world contains too many blocks. The development limit is {MaxBlocks}.";
+            error = $"The world contains too many blocks. The import limit is {MaxBlocks}.";
             return false;
         }
 
