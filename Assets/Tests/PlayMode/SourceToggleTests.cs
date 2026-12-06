@@ -52,8 +52,8 @@ public class SourceToggleTests : InputTestFixture
         yield return null;
         var player = Object.FindFirstObjectByType<Player>();
         var body = player.GetComponent<Rigidbody>();
-        body.useGravity = false;
         body.position = new Vector3(80, 20, 80);
+        body.constraints = RigidbodyConstraints.FreezePosition;
         body.linearVelocity = Vector3.zero;
         Set(mouse.delta, Vector2.zero);
         yield return new WaitForFixedUpdate();

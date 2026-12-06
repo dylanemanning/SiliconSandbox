@@ -544,12 +544,17 @@ public class WorldSaveSystem : MonoBehaviour
             yield break;
         }
 
+        // A world carries definitions for package blocks it uses, so restore those
+        // definitions before resolving package prefabs for validation.
+        if (save.packages != null)
+            foreach (PackageDefinition definition in save.packages) PackageLibrary.Import(definition);
+
         int gateCount = 0;
         int wireCount = 0;
         var occupiedCells = new Dictionary<Vector3Int, string>();
         foreach (LegacySavedBlock savedBlock in save.blocks)
         {
-            GameObject prefab = FindPrefab(savedBlock.prefabName);
+            GameObject prefab = FindSavedPrefab(savedBlock);
             if (prefab == null)
             {
                 AbortWorldLoad(
@@ -638,14 +643,9 @@ public class WorldSaveSystem : MonoBehaviour
 
         // Validate references before removing anything. Silently dropping an
         // unavailable prefab would destroy authored content on the next save.
-        // Restore package definitions the library is missing from the world's own copies.
-        if (save.packages != null)
-            foreach (PackageDefinition definition in save.packages) PackageLibrary.Import(definition);
         foreach (SavedBlock savedBlock in save.blocks)
         {
-            if (savedBlock != null && !string.IsNullOrEmpty(savedBlock.packageId) &&
-                PackageLibrary.Get(savedBlock.packageId) != null) continue;
-            if (savedBlock != null && string.IsNullOrEmpty(savedBlock.packageId) && FindPrefab(savedBlock.prefabName) != null) continue;
+            if (FindSavedPrefab(savedBlock) != null) continue;
             saveBlocked = true;
             isLoading = false;
             Debug.LogError($"Could not load world '{WorldName}': a saved prefab is unavailable. The original file is preserved.");
@@ -667,7 +667,7 @@ public class WorldSaveSystem : MonoBehaviour
                     savedBlock.position, savedBlock.rotation, worldRoot);
                 continue;
             }
-            GameObject prefab = FindPrefab(savedBlock.prefabName);
+            GameObject prefab = FindSavedPrefab(savedBlock);
             if (prefab == null)
             {
                 Debug.LogWarning($"No registered prefab named '{savedBlock.prefabName}' was found.");
@@ -718,7 +718,7 @@ public class WorldSaveSystem : MonoBehaviour
             var logicBlocks = new List<LogicSignalBlock>();
             foreach (LegacySavedBlock savedBlock in save.blocks)
             {
-                GameObject prefab = FindPrefab(savedBlock.prefabName);
+                GameObject prefab = FindSavedPrefab(savedBlock);
                 GameObject stagedBlock = Instantiate(
                     prefab,
                     savedBlock.position,
@@ -873,6 +873,15 @@ public class WorldSaveSystem : MonoBehaviour
         }
 
         return null;
+    }
+
+    private GameObject FindSavedPrefab(SavedBlock savedBlock)
+    {
+        if (savedBlock == null) return null;
+        if (string.IsNullOrEmpty(savedBlock.packageId)) return FindPrefab(savedBlock.prefabName);
+
+        InventoryItem item = PackageLibrary.ItemFor(savedBlock.packageId);
+        return item != null && item.Prefab != null ? item.Prefab.gameObject : null;
     }
 
     private string GetSavePath(string worldName)

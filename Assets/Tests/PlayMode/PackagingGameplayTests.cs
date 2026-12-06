@@ -262,7 +262,7 @@ public class PackagingGameplayTests : InputTestFixture
     [UnityTest]
     public IEnumerator SavedWorldReloadsItsPackagesEvenWithoutTheLibraryFile()
     {
-        string world = "TC_PackagingSave_" + System.Guid.NewGuid().ToString("N");
+        string world = "PkgSave_" + System.Guid.NewGuid().ToString("N").Substring(0, 12);
         try
         {
             WorldSaveSystem.PendingWorldName = world;

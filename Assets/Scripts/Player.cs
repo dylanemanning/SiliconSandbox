@@ -201,7 +201,9 @@ public partial class Player : MonoBehaviour
         }
 
         rb.position = safePosition;
+        transform.position = safePosition;
         rb.rotation = safeRotation;
+        Physics.SyncTransforms();
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         isGrounded = false;
@@ -211,6 +213,19 @@ public partial class Player : MonoBehaviour
     }
 
     private bool TryFindSafeSpawnPosition(Vector3 requestedPosition, out Vector3 safePosition)
+    {
+        return TryFindSafePosition(requestedPosition, out safePosition, 0.0001f);
+    }
+
+    private bool TryFindStrictSafePosition(Vector3 requestedPosition, out Vector3 safePosition)
+    {
+        return TryFindSafePosition(requestedPosition, out safePosition, 0f);
+    }
+
+    private bool TryFindSafePosition(
+        Vector3 requestedPosition,
+        out Vector3 safePosition,
+        float allowedPenetration)
     {
         Physics.SyncTransforms();
         for (int shell = 0; shell <= MaxSpawnSearchSteps; shell++)
@@ -225,7 +240,8 @@ public partial class Player : MonoBehaviour
 
                 Vector3 candidate = requestedPosition + new Vector3(x, y, z) * SpawnSearchStep;
                 float distanceSquared = (candidate - requestedPosition).sqrMagnitude;
-                if (distanceSquared >= bestDistanceSquared || !IsSpawnPositionClear(candidate)) continue;
+                if (distanceSquared >= bestDistanceSquared ||
+                    !IsSpawnPositionClearWithTolerance(candidate, allowedPenetration)) continue;
 
                 bestDistanceSquared = distanceSquared;
                 bestPosition = candidate;
@@ -250,7 +266,7 @@ public partial class Player : MonoBehaviour
         if (rb == null) rb = GetComponent<Rigidbody>();
 
         Vector3 currentPosition = rb != null ? rb.position : transform.position;
-        if (!TryFindSafeSpawnPosition(currentPosition, out Vector3 safePosition))
+        if (!TryFindStrictSafePosition(currentPosition, out Vector3 safePosition))
         {
             if (!spawnSafetyWarningLogged)
             {
@@ -264,13 +280,16 @@ public partial class Player : MonoBehaviour
         {
             rb.position = safePosition;
         }
-        else
-        {
-            transform.position = safePosition;
-        }
+        transform.position = safePosition;
+        Physics.SyncTransforms();
     }
 
     private bool IsSpawnPositionClear(Vector3 candidatePosition)
+    {
+        return IsSpawnPositionClearWithTolerance(candidatePosition, 0.0001f);
+    }
+
+    private bool IsSpawnPositionClearWithTolerance(Vector3 candidatePosition, float allowedPenetration)
     {
         CapsuleCollider capsule = GetComponent<CapsuleCollider>();
         int overlapCount;
@@ -288,7 +307,7 @@ public partial class Player : MonoBehaviour
                     ? Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z))
                     : Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
             float capsuleRadius = capsule.radius * radiusScale;
-            float radius = Mathf.Max(0.01f, capsuleRadius + 0.01f);
+            float radius = Mathf.Max(0.01f, capsuleRadius);
             float height = Mathf.Max(capsule.height * axisScale, capsuleRadius * 2f);
             Vector3 centerOffset = transform.rotation * Vector3.Scale(capsule.center, scale);
             Vector3 center = candidatePosition + centerOffset;
@@ -325,7 +344,18 @@ public partial class Player : MonoBehaviour
             Collider other = spawnOverlapBuffer[index];
             if (other == null || (rb != null && other.attachedRigidbody == rb) ||
                 other.transform == transform || other.transform.IsChildOf(transform)) continue;
-            return false;
+            if (capsule == null) return false;
+            if (Physics.ComputePenetration(
+                    capsule,
+                    candidatePosition,
+                    transform.rotation,
+                    other,
+                    other.transform.position,
+                    other.transform.rotation,
+                    out _,
+                    out float penetrationDistance) &&
+                (allowedPenetration == 0f || penetrationDistance > allowedPenetration))
+                return false;
         }
 
         return true;

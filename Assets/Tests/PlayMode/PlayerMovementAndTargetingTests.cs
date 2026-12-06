@@ -263,7 +263,7 @@ public class PlayerMovementAndTargetingTests : InputTestFixture
     [UnityTest]
     public IEnumerator WireEndsAreWholeBlocksWhenPlacedBrokenAndLoaded()
     {
-        string world = "TC_WholeWires_" + System.Guid.NewGuid().ToString("N");
+        string world = "WholeWire_" + System.Guid.NewGuid().ToString("N").Substring(0, 10);
         try
         {
             WorldSaveSystem.PendingWorldName = world;

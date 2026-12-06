@@ -706,12 +706,9 @@ public class ProjectSelectionTests
     // ---------------------------------------------------------
     // TC-1.2.5
     // Duplicate names must be rejected
-    //
-    // IMPORTANT:
-    // TODO: Not Yet Implemented
     // ---------------------------------------------------------
 
-    /*[UnityTest]
+    [UnityTest]
     public IEnumerator TC_1_2_5_DuplicateNameRejected()
     {
         const string name = "TC_Duplicate";
@@ -751,7 +748,7 @@ public class ProjectSelectionTests
             "Duplicate world name was accepted. " +
             "SR-1.2 requires duplicate names to be rejected."
         );
-    }*/
+    }
 
     // ---------------------------------------------------------
     // TC-1.2 Integration

@@ -440,16 +440,6 @@ public class ControlsKeybindsMenu : MonoBehaviour
         }
     }
 
-    private static void SetRowCaption(Button button, string caption)
-    {
-        if (button == null) return;
-        foreach (TMP_Text label in button.transform.parent.GetComponentsInChildren<TMP_Text>(true))
-        {
-            if (label.transform.IsChildOf(button.transform)) continue;
-            label.text = caption;
-        }
-    }
-
     private void ShowBindingFeedback(string message)
     {
         if (bindingFeedback != null) bindingFeedback.text = message;
