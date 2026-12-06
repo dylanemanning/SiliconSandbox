@@ -2,25 +2,25 @@
 
 | Test Case ID | Level (Unit/Integration/System) | Description | Req. ID | Test Owner | Tool | Automated? | CI Integrated? | Evidence Link |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TC-1.1.1 | Unit | Create a project | SR-1.1 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1.1.2 | Unit | Create multiple projects | SR-1.1 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1.1.3 | Unit | Verify creating a new project brings user into same environment each time | SR-1.1 | Dylan | Unity Test Framework | Yes | not completed yet | 9/27 |
-| TC-1.1 | Integration | Can create new project | SR-1.1 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1.2.1 | Unit | Save a project | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1.2.2 | Unit | Name & Save a project | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1.2.3 | Unit | View a list of existing projects | SR-1.2 | Dylan | Unity Test Framework | Yes | not completed yet | 9/27 |
-| TC-1.2.4 | Unit | After saving a project, the game files for said project can be found in the computer's file system | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1.2.5 | Unit | Save a project with a duplicate name, it is rejected | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1.2 | Integration | Can hold multiple existing projects | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1.3.1 | Unit | Delete a project, its name does not reappear in the list of saved projects | SR-1.3 | Dylan | Unity Test Framework | Yes | not completed yet | 10/4 |
-| TC-1.3.2 | Unit | Attempt to delete a project, a confirmation message appears | SR-1.3 | Dylan | Unity Test Framework, Unity UI | Partial | not completed yet | 10/4 |
-| TC-1.3.3 | Unit | Delete a project, it no longer takes up space in the game files | SR-1.3 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 10/4 |
-| TC-1.3 | Integration | Can delete selected project | SR-1.3 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 10/4 |
-| TC-1.4.1 | Unit | Click on a blank save, the default world loads | SR-1.4 | Dylan | Unity Test Framework | Yes | not completed yet | 9/27 |
+| TC-1.1.1 | Unit | Create a project | SR-1.1 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.1.2 | Unit | Create multiple projects | SR-1.1 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.1.3 | Unit | Verify creating a new project brings user into same environment each time | SR-1.1 | Dylan | Unity Test Framework | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.1 | Integration | Can create new project | SR-1.1 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.2.1 | Unit | Save a project | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.2.2 | Unit | Name & Save a project | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.2.3 | Unit | View a list of existing projects | SR-1.2 | Dylan | Unity Test Framework | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.2.4 | Unit | After saving a project, the game files for said project can be found in the computer's file system | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.2.5 | Unit | Save a project with a duplicate name, it is rejected | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.2 | Integration | Can hold multiple existing projects | SR-1.2 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.3.1 | Unit | Delete a project, its name does not reappear in the list of saved projects | SR-1.3 | Dylan | Unity Test Framework | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.3.2 | Unit | Attempt to delete a project, a confirmation message appears | SR-1.3 | Dylan | Unity Test Framework, Unity UI | Partial | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.3.3 | Unit | Delete a project, it no longer takes up space in the game files | SR-1.3 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.3 | Integration | Can delete selected project | SR-1.3 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1.4.1 | Unit | Click on a blank save, the default world loads | SR-1.4 | Dylan | Unity Test Framework | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
 | TC-1.4.2 | Unit | Click on a save with a basic circuit, all connections remain as they were | SR-1.4 | Dylan | Unity Test Framework | Yes | not completed yet | 9/27 |
 | TC-1.4.3 | Unit | Click on a save with a basic circuit, the circuit retains it's logical behavior | SR-1.4 | Dylan | Unity Test Framework | Yes | not completed yet | 9/27 |
-| TC-1.4 | Integration | Can open existing save | SR-1.4 | Dylan | Unity Test Framework, System.IO | Yes | not completed yet | 9/27 |
-| TC-1 | System | Project Selection | PR-1 | Dylan | Unity Test Framework, System.IO, System.Diagnostics.Stopwatch | Partial | not completed yet | 9/27 |
+| TC-1.4 | Integration | Can open existing save | SR-1.4 | Dylan | Unity Test Framework, System.IO | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/ProjectSelectionTests.cs |
+| TC-1 | System | Project Selection | PR-1 | Dylan | Unity Test Framework, System.IO, System.Diagnostics.Stopwatch | Partial | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/UserControlTest.cs |
 | TC-2.1.1 | Unit | Create a backup for an existing project | SR-2.1 | Gray | Unity Test Framework, System.IO | Yes | not completed yet | 11/7 |
 | TC-2.1.2 | Unit | Create multiple backups for the same project | SR-2.1 | Gray | Unity Test Framework, System.IO | Yes | not completed yet | 11/7 |
 | TC-2.1.3 | Unit | Verify all created backups appear in the project's backup list with timestamps | SR-2.1 | Gray | Unity Test Framework, System.IO | Yes | not completed yet | 11/7 |
@@ -127,25 +127,25 @@
 | TC-7.3 | Integration | Ciruits must simulate real circuits | SR-7.3 | Gray | Unity Test Framework | Yes | not completed yet | 10/16 |
 | TC-7 | System | Circuit Building | PR-7 | Gray | Unity Test Framework (PlayMode) | Partial | not completed yet | 11/14 |
 | TC-8.1.1 | Unit | Verify that each keybind follows the same mapping as minecraft and other popular games | SR-8.1 | Dylan | Unity Test Framework, Unity Input System | Yes | not completed yet | 10/4 |
-| TC-8.1.2 | Unit | Verify that the player can move with wasd and can look with the camera | SR-8.1 | Dylan | Unity Test Framework, Unity Input System | Partial | not completed yet | 9/27 |
+| TC-8.1.2 | Unit | Verify that the player can move with wasd and can look with the camera | SR-8.1 | Dylan | Unity Test Framework, Unity Input System | Partial | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/UserControlTest.cs |
 | TC-8.1 | Integration | Keybinds must have normal defaults | SR-8.1 | Dylan | Unity Test Framework, Unity Input System | Yes | not completed yet | 10/4 |
 | TC-8.2.1 | Unit | Navigate to the setting page and view the defualt keybinds, change them and ensure that the change appears | SR-8.2 | Dylan | Unity Test Framework, Unity Input System | Partial | not completed yet | 10/4 |
 | TC-8.2.2 | Unit | Ensure that once changed, changed keybinds hold their new key | SR-8.2 | Dylan | Unity Test Framework, Unity Input System | Yes | not completed yet | 10/4 |
 | TC-8.2 | Integration | Controls must be editable | SR-8.2 | Dylan | Unity Test Framework, Unity Input System | Yes | not completed yet | 10/4 |
-| TC-8.3.1 | Unit | Test looking around in a sandbox environment and that moving the mouse corresponds to camera movement | SR-8.3 | Dylan | Unity Test Framework, Unity Input System | Partial | not completed yet | 9/27 |
+| TC-8.3.1 | 0 | Test looking around in a sandbox environment and that moving the mouse corresponds to camera movement | SR-8.3 | Dylan | Unity Test Framework, Unity Input System | Partial | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/UserControlTest.cs |
 | TC-8.3.2 | Unit | Ensure that in the settings page the camera sensitivity and x and y axises can be changed | SR-8.3 | Dylan | Unity Test Framework, Unity Input System | Partial | not completed yet | 10/11 |
 | TC-8.3 | Integration | Camera look around feels natural | SR-8.3 | Dylan | Unity Test Framework, Unity Input System | Partial | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/doc/TestDocs/TC-8.3_CameraFeelsNatural.md |
 | TC-8 | System | User Controls | PR-8 | Dylan | Unity Test Framework, Unity Input System | Partial | not completed yet | 10/11 |
-| TC-9.1.1 | Unit | Verify that when entering the game the first thing the user sees is the main menu | SR-9.1 | Dylan | Unity Test Framework, Unity SceneManager | Yes | not completed yet | 9/27 |
-| TC-9.1.2 | Unit | Verify that when the user exists a save file and returns to the main menu, the main menu appears | SR-9.1 | Dylan | Unity Test Framework, Unity SceneManager | Yes | not completed yet | 9/27 |
-| TC-9.1 | Integration | Main menu screen exists | SR-9.1 | Dylan | Unity Test Framework, Unity SceneManager | Yes | not completed yet | 9/27 |
-| TC-9.2.1 | Unit | Verify that when inside the sandbox environment the user can click escape and pull up the pause menu | SR-9.2 | Dylan | Unity Test Framework, Unity Input System | Yes | not completed yet | 9/27 |
-| TC-9.2.2 | Unit | Ensure that when the pause menu is up, the screens are navigable and the settings page exists | SR-9.2 | Dylan | Unity Test Framework, Unity Input System, Unity UI | Partial | not completed yet | 9/27 |
-| TC-9.2 | Integration | Pause menu exists and is navigable | SR-9.2 | Dylan | Unity Test Framework, Unity Input System, Unity UI | Yes | not completed yet | 9/27 |
+| TC-9.1.1 | Unit | Verify that when entering the game the first thing the user sees is the main menu | SR-9.1 | Dylan | Unity Test Framework, Unity SceneManager | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/MenuTests.cs |
+| TC-9.1.2 | Unit | Verify that when the user exists a save file and returns to the main menu, the main menu appears | SR-9.1 | Dylan | Unity Test Framework, Unity SceneManager | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/MenuTests.cs |
+| TC-9.1 | Integration | Main menu screen exists | SR-9.1 | Dylan | Unity Test Framework, Unity SceneManager | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/MenuTests.cs |
+| TC-9.2.1 | Unit | Verify that when inside the sandbox environment the user can click escape and pull up the pause menu | SR-9.2 | Dylan | Unity Test Framework, Unity Input System | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/MenuTests.cs |
+| TC-9.2.2 | Unit | Ensure that when the pause menu is up, the screens are navigable and the settings page exists | SR-9.2 | Dylan | Unity Test Framework, Unity Input System, Unity UI | Partial | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/MenuTests.cs |
+| TC-9.2 | Integration | Pause menu exists and is navigable | SR-9.2 | Dylan | Unity Test Framework, Unity Input System, Unity UI | Yes | Yes | https://github.com/dylanemanning/SiliconSandbox/blob/dev/Assets/Tests/PlayMode/MenuTests.cs |
 | TC-9.3.1 | Unit | Verify that when playing in a sandbox environment the user can see the HUD with all the important information displayed | SR-9.3 | Dylan | Unity Test Framework, Unity UI | Partial | not completed yet | 10/4 |
-| TC-9.3.2 | Unit | Verify that the HUD components stay in their respective places and are correctly interactable when needed to be | SR-9.3 | Dylan | Unity Test Framework, Unity UI | Partial | not completed yet | 10/4 |
 | TC-9.3 | Integration | HUD shows when playing the game | SR-9.3 | Dylan | Unity Test Framework, Unity UI | Partial | not completed yet | 10/4 |
 | TC-9 | System | Menus | PR-9 | Dylan | Unity Test Framework, Unity Input System, Unity UI, Unity SceneManager | Partial | not completed yet | 10/4 |
+| TC-9.3.2 | Unit | Verify that the HUD components stay in their respective places and are correctly interactable when needed to be | SR-9.3 | Dylan | Unity Test Framework, Unity UI | Partial | not completed yet | 10/4 |
 | TC-10.1.1 | Unit | Verify that the tutorial prompts and explains player movement (WASD) and camera look controls | SR-10.1 | Janis |  |  | not completed yet |  |
 | TC-10.1.2 | Unit | Verify that the tutorial explains component interaction, placing gates, and connecting wires | SR-10.1 | Janis |  |  | not completed yet |  |
 | TC-10.1.3 | Unit | Verify that the tutorial covers opening inventory, hotbar selection, and menu controls | SR-10.1 | Janis |  |  | not completed yet |  |
