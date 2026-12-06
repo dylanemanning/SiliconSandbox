@@ -38,7 +38,8 @@ public class PauseManager : MonoBehaviour
 
     private void Update()
     {
-        if (InventoryGrid.ClosedThisFrame || Player.ConsumeWireCancelThisFrame() || PackagingWandController.IsConfirmationOpen) return;
+        if (InventoryGrid.ClosedThisFrame || Player.ConsumeWireCancelThisFrame() || PackagingWandController.IsConfirmationOpen ||
+            PackagingWandController.ClosedThisFrame) return;
         if (KeybindSettings.WasPressedThisFrame(KeybindSettings.Pause))
         {
             TogglePause();
