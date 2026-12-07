@@ -39,11 +39,13 @@ public class HotbarPresentationTests : InputTestFixture
     }
 
     [UnityTest]
-    public IEnumerator BoxedHotbarMatchesInventoryRowAndResolvesInitialImagesWithoutChangingVariants()
+    public IEnumerator TC_9_3_1_HotbarDisplaysItsItemsAndPresentation()
     {
         yield return LoadGameplay();
         var inventory = Object.FindFirstObjectByType<InventoryGrid>();
         var hotbar = Object.FindFirstObjectByType<Player>().hotbar;
+        Assert.That(hotbar.gameObject.activeInHierarchy, Is.True);
+        Assert.That(hotbar.GetComponentInParent<Canvas>(), Is.Not.Null);
         var row = hotbar.GetComponentInChildren<GridLayoutGroup>();
         var inventoryRow = inventory.GetComponentInChildren<GridLayoutGroup>(true);
         Assert.That(hotbar.SlotCount, Is.EqualTo(9));
@@ -78,7 +80,7 @@ public class HotbarPresentationTests : InputTestFixture
     }
 
     [UnityTest]
-    public IEnumerator HoverAssignmentUpdatesImagesImmediatelyAndSelectionHighlightsFollowKeysAndScroll()
+    public IEnumerator TC_9_3_2_HotbarItemsRemainSelectableAndInteractable()
     {
         yield return LoadGameplay();
         var inventory = Object.FindFirstObjectByType<InventoryGrid>();
@@ -113,5 +115,45 @@ public class HotbarPresentationTests : InputTestFixture
             Assert.That(hotbar.GetSlot(2).Icon.sprite, Is.EqualTo(item.Icon));
         }
         LogAssert.NoUnexpectedReceived();
+    }
+
+    [UnityTest]
+    public IEnumerator TC_9_3_HotbarRespondsToSelectionInput()
+    {
+        yield return LoadGameplay();
+        HotbarManager hotbar = Object.FindFirstObjectByType<Player>().hotbar;
+        Assert.That(hotbar.gameObject.activeInHierarchy, Is.True);
+
+        Press(keyboard.digit6Key);
+        yield return null;
+        Release(keyboard.digit6Key);
+        yield return null;
+        Assert.That(hotbar.SelectedSlotIndex, Is.EqualTo(5));
+
+        Set(mouse.scroll, new Vector2(0, 120));
+        yield return null;
+        Set(mouse.scroll, Vector2.zero);
+        yield return null;
+        Assert.That(hotbar.SelectedSlotIndex, Is.EqualTo(4));
+    }
+
+    [UnityTest]
+    public IEnumerator TC_9_HotbarHudIsAvailableWhenGameplayStarts()
+    {
+        yield return LoadGameplay();
+        HotbarManager hotbar = Object.FindFirstObjectByType<Player>().hotbar;
+        Assert.That(hotbar, Is.Not.Null);
+        Assert.That(hotbar.gameObject.activeInHierarchy, Is.True);
+        Assert.That(hotbar.GetComponentInParent<Canvas>(), Is.Not.Null);
+        Assert.That(hotbar.SlotCount, Is.EqualTo(9));
+
+        for (int index = 0; index < hotbar.SlotCount; index++)
+        {
+            HotbarSlot slot = hotbar.GetSlot(index);
+            Assert.That(slot, Is.Not.Null);
+            Assert.That(slot.gameObject.activeInHierarchy, Is.True);
+            Assert.That(slot.Icon.enabled, Is.True);
+            Assert.That(slot.Icon.sprite, Is.Not.Null);
+        }
     }
 }
