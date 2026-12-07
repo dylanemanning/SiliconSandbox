@@ -23,10 +23,14 @@
 
 |Test Date|Participant|Why this participant|
 |---|---|---|
+|10/31|Kira|Kira is a proxy user because she does not represent our intended end users. She does however have a basic understanding of logical circuitry, an interest in more immersive and interesting ways to learn about digital design, and familiarity with video games that inspire Silicon Sandbox|
+|10/31|Lucy|Lucy was the most familiar with the digital design of the tests I proctored, having taken classes in it before. She is also familiar with standard video game systems and behavior.|
+|10/31|Nat|Nat is a proxy user, only shallowly familiar with digital design but extremely familiar with the video game systems Silicon Sandbox is based on.|
 
 ### Personal Contributions:
 **Gray**:  
 **Dylan**:  
+My contribution was primarily in the recruitment and proctoring of the first 3 participants in the table. I also created the initial steps for the UAT, and the survey users filled out as administrative actions. I did the initial set up work for this UAT in the Validation assignment, so I evaluated what exit criteria was ultimately met.  
 **Janis**:  
 
 ## UAT 2  
@@ -58,8 +62,12 @@
 
 |Test Date|Participant|Why this participant|
 |---|---|---|
+|12/2|Bridget|Bridget is a Computer Engineering student who has demonstrable familiarity with digital systems design as both an instructor and a student, meaning she matches our intended user base|
+|12/2|Tarakanath|Tarakanath is a Computer Engineering student who has demonstrable familiarity with digital systems design as both an instructor and a student, meaning he matches our intended user base|
+|12/2|Aarsh|Aarsh is a Computer Engineering student who has demonstrable familiarity with digital systems design as both an instructor and a student, meaning he matches our intended user base|
 
 ### Personal Contributions:
 **Gray**:  
 **Dylan**:  
+I did the initial work to slightly modify the itch and UAT doc/form between tests. I brought in the first 3 participants in the table. Since there was less general administrative work in UAT 2 I focused on the data analysis and getting a list of particular issues faced by participants.  
 **Janis**:  
