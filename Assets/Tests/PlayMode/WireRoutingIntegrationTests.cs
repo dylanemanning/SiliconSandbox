@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
-public class WireRoutingIntegrationTests : InputTestFixture
+public class WireRoutingIntegrationTests : ProjectInputTestFixture
 {
     private static readonly Vector3Int Origin = new Vector3Int(16000, 16000, 16000);
     private readonly List<GameObject> objects = new List<GameObject>();

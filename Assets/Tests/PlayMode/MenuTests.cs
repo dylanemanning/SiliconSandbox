@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
-public class MenuTests : InputTestFixture
+public class MenuTests : ProjectInputTestFixture
 {
     private const string MainMenuScene = "MainMenu";
     private const string GameplayScene = "SampleScene";

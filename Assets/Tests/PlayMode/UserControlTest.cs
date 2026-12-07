@@ -6,7 +6,7 @@ using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
-public class UserControlTests : InputTestFixture
+public class UserControlTests : ProjectInputTestFixture
 {
     private const string GameplayScene = "SampleScene";
 

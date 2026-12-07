@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
-public class SourceToggleTests : InputTestFixture
+public class SourceToggleTests : ProjectInputTestFixture
 {
     private Keyboard keyboard;
     private Mouse mouse;

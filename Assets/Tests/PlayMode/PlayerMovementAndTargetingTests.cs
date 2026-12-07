@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 
 // Post-UAT player changes: Minecraft-like movement, crouch, flight speed,
 // floor targeting and wire hit shapes.
-public class PlayerMovementAndTargetingTests : InputTestFixture
+public class PlayerMovementAndTargetingTests : ProjectInputTestFixture
 {
     private Keyboard keyboard;
     private Mouse mouse;
