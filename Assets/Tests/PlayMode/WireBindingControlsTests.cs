@@ -96,8 +96,14 @@ public class WireBindingControlsTests : InputTestFixture
             Assert.That(caption.textInfo.lineCount, Is.EqualTo(1), name + " caption must not overlap adjacent rows.");
             Assert.That(caption.isTextOverflowing, Is.False, name + " caption must fit its row.");
         }
-        Directory.CreateDirectory("Builds/WireRouting");
-        ScreenCapture.CaptureScreenshot("Builds/WireRouting/wire-controls.png");
+        string screenshotPath = Path.Combine(
+            Application.dataPath,
+            "Builds",
+            "WireRouting",
+            "wire-controls.png"
+        );
+        Directory.CreateDirectory(Path.GetDirectoryName(screenshotPath));
+        ScreenCapture.CaptureScreenshot(screenshotPath);
         yield return null;
         yield return null;
         LogAssert.NoUnexpectedReceived();
