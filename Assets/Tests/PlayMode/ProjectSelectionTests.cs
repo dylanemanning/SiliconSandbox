@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -12,6 +13,23 @@ public class ProjectSelectionTests
 {
     private const string MainMenuScene = "MainMenu";
     private const string GameplayScene = "SampleScene";
+    private static readonly Vector3Int CircuitGatePosition = new Vector3Int(120, 1, 120);
+
+    [System.Serializable]
+    private sealed class SavedWorldRecord
+    {
+        public int version;
+        public string worldName;
+        public List<WorldSaveSystem.SavedBlock> blocks;
+    }
+
+    private sealed class BasicCircuit
+    {
+        public GateBlock Gate;
+        public LogicSignalSource[] Sources;
+        public LogicWireBlock OutputWire;
+        public StateViewerBlock Led;
+    }
 
     private string worldsDirectory;
 
@@ -85,6 +103,185 @@ public class ProjectSelectionTests
         );
 
         return menu;
+    }
+
+    private static GameObject GetPalettePrefab(string prefabName)
+    {
+        Player player = Object.FindFirstObjectByType<Player>();
+        Assert.IsNotNull(player, "Player was not found in the gameplay scene.");
+
+        Block prefab = player.blockPalette.SingleOrDefault(block =>
+            block != null && block.name == prefabName);
+        Assert.IsNotNull(prefab, $"The block palette does not contain '{prefabName}'.");
+        return prefab.gameObject;
+    }
+
+    private static BasicCircuit CreateBasicCircuit()
+    {
+        GameObject gateObject = Object.Instantiate(
+            GetPalettePrefab("AND Gate"),
+            (Vector3)CircuitGatePosition,
+            Quaternion.Euler(0f, 90f, 0f)
+        );
+        GateBlock gate = gateObject.GetComponent<GateBlock>();
+        Assert.IsNotNull(gate, "The AND Gate prefab must contain a GateBlock.");
+
+        var inputPorts = gate.WorldPorts()
+            .Where(port => port.port.Role == PortRole.Input)
+            .OrderBy(port => port.port.InputIndex)
+            .ToArray();
+        Assert.AreEqual(2, inputPorts.Length, "An AND gate must expose two inputs.");
+
+        LogicSignalSource[] sources = new LogicSignalSource[inputPorts.Length];
+        for (int index = 0; index < inputPorts.Length; index++)
+        {
+            var input = inputPorts[index];
+            GameObject sourceObject = Object.Instantiate(
+                GetPalettePrefab("Voltage Source"),
+                (Vector3)(input.cell + input.face),
+                Quaternion.LookRotation(-(Vector3)input.face)
+            );
+            sources[index] = sourceObject.GetComponent<LogicSignalSource>();
+            Assert.IsNotNull(sources[index], "The Voltage Source prefab must contain a LogicSignalSource.");
+            sources[index].SetState(1);
+        }
+
+        var outputPort = gate.WorldPorts().Single(port => port.port.Role == PortRole.Output);
+        Vector3Int wirePosition = outputPort.cell + outputPort.face;
+        GameObject wireObject = Object.Instantiate(
+            GetPalettePrefab("Wires"),
+            (Vector3)wirePosition,
+            Quaternion.identity
+        );
+        LogicWireBlock outputWire = wireObject.GetComponent<LogicWireBlock>();
+        Assert.IsNotNull(outputWire, "The Wires prefab must contain a LogicWireBlock.");
+        outputWire.SetEndpointMask(
+            LogicWireBlock.GetDirectionBit(outputPort.face) |
+            LogicWireBlock.GetDirectionBit(-outputPort.face)
+        );
+
+        GameObject ledObject = Object.Instantiate(
+            GetPalettePrefab("Viewer Block"),
+            (Vector3)(wirePosition + outputPort.face),
+            Quaternion.identity
+        );
+        StateViewerBlock led = ledObject.GetComponent<StateViewerBlock>();
+        Assert.IsNotNull(led, "The Viewer Block prefab must contain a StateViewerBlock.");
+
+        return new BasicCircuit
+        {
+            Gate = gate,
+            Sources = sources,
+            OutputWire = outputWire,
+            Led = led
+        };
+    }
+
+    private static BasicCircuit FindBasicCircuit()
+    {
+        GateBlock gate = Object.FindObjectsByType<GateBlock>(FindObjectsSortMode.None)
+            .Single(candidate => candidate.GateType == GateType.And);
+        var inputPorts = gate.WorldPorts()
+            .Where(port => port.port.Role == PortRole.Input)
+            .OrderBy(port => port.port.InputIndex)
+            .ToArray();
+        LogicSignalSource[] sources = inputPorts
+            .Select(port => FindComponentAt<LogicSignalSource>(port.cell + port.face))
+            .ToArray();
+
+        var outputPort = gate.WorldPorts().Single(port => port.port.Role == PortRole.Output);
+        Vector3Int wirePosition = outputPort.cell + outputPort.face;
+        return new BasicCircuit
+        {
+            Gate = gate,
+            Sources = sources,
+            OutputWire = FindComponentAt<LogicWireBlock>(wirePosition),
+            Led = FindComponentAt<StateViewerBlock>(wirePosition + outputPort.face)
+        };
+    }
+
+    private static T FindComponentAt<T>(Vector3Int position) where T : Component
+    {
+        return Object.FindObjectsByType<T>(FindObjectsSortMode.None)
+            .Single(component => Vector3Int.RoundToInt(component.transform.position) == position);
+    }
+
+    private static Netlist AssertBasicCircuitConnections(BasicCircuit circuit)
+    {
+        Netlist netlist = NetlistBuilder.FromBlocks(
+            Object.FindObjectsByType<LogicSignalBlock>(FindObjectsSortMode.None)
+        );
+
+        Assert.AreEqual(3, netlist.Connections.Length, "The circuit must have two inputs and one output connection.");
+        Assert.IsTrue(HasConnection(netlist, circuit.Sources[0], circuit.Gate, 0), "Source A must feed AND input 0.");
+        Assert.IsTrue(HasConnection(netlist, circuit.Sources[1], circuit.Gate, 1), "Source B must feed AND input 1.");
+        Assert.IsTrue(HasConnection(netlist, circuit.Gate, circuit.Led, 0), "The AND output must feed the LED.");
+        return netlist;
+    }
+
+    private static bool HasConnection(Netlist netlist, LogicSignalBlock from, LogicSignalBlock to, int pin)
+    {
+        int fromId = FindNodeId(netlist, from);
+        int toId = FindNodeId(netlist, to);
+        return netlist.Connections.Contains(new NetlistConnection(fromId, toId, pin));
+    }
+
+    private static int FindNodeId(Netlist netlist, LogicSignalBlock block)
+    {
+        for (int node = 0; node < netlist.NodeCount; node++)
+        {
+            if (netlist.NodeBlock(node) == block) return node;
+        }
+
+        return -1;
+    }
+
+    private static string[] ConnectionSignatures(Netlist netlist)
+    {
+        return netlist.Connections
+            .Select(connection =>
+                $"{netlist.NodeBlock(connection.FromId).GridPosition}>" +
+                $"{netlist.NodeBlock(connection.ToId).GridPosition}:{connection.ToPin}")
+            .OrderBy(signature => signature)
+            .ToArray();
+    }
+
+    private SavedWorldRecord ReadSavedWorld(string worldName)
+    {
+        string path = Path.Combine(worldsDirectory, worldName + ".json");
+        Assert.IsTrue(File.Exists(path), $"Save file was not created: {path}");
+
+        SavedWorldRecord save = JsonUtility.FromJson<SavedWorldRecord>(File.ReadAllText(path));
+        Assert.IsNotNull(save, "Save file was not valid JSON.");
+        Assert.IsNotNull(save.blocks, "Save JSON did not contain a blocks array.");
+        return save;
+    }
+
+    private IEnumerator OpenSavedWorldFromMenu(string worldName)
+    {
+        yield return LoadMainMenu();
+
+        MenuTraversal menu = GetMenu();
+        menu.openLoad();
+        yield return null;
+
+        Transform row = menu.savedWorldContainer.Find("SavedWorldRow_" + worldName);
+        Assert.IsNotNull(row, "The saved world should have a row in the load list.");
+        row.Find("LoadWorldButton").GetComponent<Button>().onClick.Invoke();
+
+        for (int frame = 0; frame < 10 && SceneManager.GetActiveScene().name != GameplayScene; frame++)
+        {
+            yield return null;
+        }
+
+        Assert.AreEqual(GameplayScene, SceneManager.GetActiveScene().name);
+        for (int frame = 0; frame < 4; frame++)
+        {
+            yield return null;
+        }
+
+        Assert.IsNotNull(WorldSaveSystem.Instance);
+        Assert.AreEqual(worldName, WorldSaveSystem.Instance.WorldName);
     }
 
     // ---------------------------------------------------------
@@ -861,6 +1058,74 @@ public class ProjectSelectionTests
     }
 
     // ---------------------------------------------------------
+    // TC-1.4.2
+    // Circuit connections remain intact after loading a save
+    // ---------------------------------------------------------
+
+    [UnityTest]
+    public IEnumerator TC_1_4_2_CircuitConnectionsSurviveSaveLoad()
+    {
+        const string worldName = "TC_1_4_2_CircuitConnections";
+        WorldSaveSystem.PendingWorldName = worldName;
+        yield return LoadGameplay();
+
+        BasicCircuit placed = CreateBasicCircuit();
+        yield return null;
+        Netlist beforeLoad = AssertBasicCircuitConnections(placed);
+        string[] originalConnections = ConnectionSignatures(beforeLoad);
+
+        WorldSaveSystem saveSystem = Object.FindFirstObjectByType<WorldSaveSystem>();
+        Assert.IsNotNull(saveSystem);
+        saveSystem.SaveNow();
+
+        yield return OpenSavedWorldFromMenu(worldName);
+
+        BasicCircuit restored = FindBasicCircuit();
+        Netlist afterLoad = AssertBasicCircuitConnections(restored);
+        CollectionAssert.AreEquivalent(originalConnections, ConnectionSignatures(afterLoad));
+    }
+
+    // ---------------------------------------------------------
+    // TC-1.4.3
+    // Circuit logic remains intact after loading a save
+    // ---------------------------------------------------------
+
+    [UnityTest]
+    public IEnumerator TC_1_4_3_CircuitLogicalBehaviorSurvivesSaveLoad()
+    {
+        if (!SimulationDriver.SimulationAvailable)
+            Assert.Ignore("Native signal evaluation requires a supported platform.");
+
+        const string worldName = "TC_1_4_3_CircuitBehavior";
+        WorldSaveSystem.PendingWorldName = worldName;
+        yield return LoadGameplay();
+
+        CreateBasicCircuit();
+        yield return null;
+        WorldSaveSystem.Instance.SaveNow();
+
+        yield return OpenSavedWorldFromMenu(worldName);
+
+        BasicCircuit restored = FindBasicCircuit();
+        AssertBasicCircuitConnections(restored);
+        foreach (LogicSignalSource source in restored.Sources)
+        {
+            source.SetState(1);
+        }
+
+        SimulationDriver driver = Object.FindFirstObjectByType<SimulationDriver>();
+        Assert.IsNotNull(driver);
+        driver.Simulate(Object.FindObjectsByType<LogicSignalBlock>(FindObjectsSortMode.None));
+        Assert.AreEqual(1, restored.Gate.DisplayedState, "AND(1, 1) should be high after loading.");
+        Assert.AreEqual(1, restored.Led.SignalState);
+
+        restored.Sources[0].SetState(0);
+        driver.Simulate(Object.FindObjectsByType<LogicSignalBlock>(FindObjectsSortMode.None));
+        Assert.AreEqual(0, restored.Gate.DisplayedState, "AND(0, 1) should be low after loading.");
+        Assert.AreEqual(0, restored.Led.SignalState);
+    }
+
+    // ---------------------------------------------------------
     // TC-1.4 Integration
     // Existing save can open
     // ---------------------------------------------------------
@@ -868,29 +1133,207 @@ public class ProjectSelectionTests
     [UnityTest]
     public IEnumerator TC_1_4_OpenExistingSave()
     {
-        const string name =
-            "TC_OpenExisting";
-
-        WorldSaveSystem.PendingWorldName = name;
-
+        const string worldName = "TC_OpenExistingCircuit";
+        WorldSaveSystem.PendingWorldName = worldName;
         yield return LoadGameplay();
 
-        WorldSaveSystem saveSystem =
-            Object.FindFirstObjectByType<WorldSaveSystem>();
+        CreateBasicCircuit();
+        yield return null;
+        WorldSaveSystem.Instance.SaveNow();
 
-        saveSystem.SaveNow();
+        yield return OpenSavedWorldFromMenu(worldName);
 
-        yield return LoadMainMenu();
+        BasicCircuit restored = FindBasicCircuit();
+        AssertBasicCircuitConnections(restored);
+    }
 
-        WorldSaveSystem.PendingWorldName = name;
+    // ---------------------------------------------------------
+    // TC-5.1.1
+    // World files serialize their blocks as valid JSON
+    // ---------------------------------------------------------
 
+    [UnityTest]
+    public IEnumerator TC_5_1_1_SaveSerializesWorldBlocksAsJson()
+    {
+        const string worldName = "TC_5_1_1_Json";
+        WorldSaveSystem.PendingWorldName = worldName;
         yield return LoadGameplay();
 
-        WorldSaveSystem loaded =
-            Object.FindFirstObjectByType<WorldSaveSystem>();
+        BasicCircuit circuit = CreateBasicCircuit();
+        WorldSaveSystem.Instance.SaveNow();
 
-        Assert.IsNotNull(loaded);
-        Assert.AreEqual(name, loaded.WorldName);
+        SavedWorldRecord save = ReadSavedWorld(worldName);
+        Assert.AreEqual(WorldSaveSystem.CurrentSaveVersion, save.version);
+        Assert.AreEqual(worldName, save.worldName);
+
+        Vector3Int[] circuitCells =
+        {
+            circuit.Gate.GridPosition,
+            circuit.Sources[0].GridPosition,
+            circuit.Sources[1].GridPosition,
+            circuit.OutputWire.GridPosition,
+            circuit.Led.GridPosition
+        };
+        WorldSaveSystem.SavedBlock[] circuitBlocks = save.blocks
+            .Where(block => circuitCells.Contains(Vector3Int.RoundToInt(block.position)))
+            .ToArray();
+
+        CollectionAssert.AreEquivalent(
+            new[] { "AND Gate", "Voltage Source", "Voltage Source", "Wires", "Viewer Block" },
+            circuitBlocks.Select(block => block.prefabName)
+        );
+
+        WorldSaveSystem.SavedBlock savedWire =
+            circuitBlocks.Single(block => block.prefabName == "Wires");
+        Assert.IsTrue(savedWire.hasWireEndpointMask);
+        Assert.AreEqual(circuit.OutputWire.EndpointMask, savedWire.wireEndpointMask);
+    }
+
+    // ---------------------------------------------------------
+    // TC-5.1.2
+    // World names with filesystem-special characters can be saved
+    // ---------------------------------------------------------
+
+    [UnityTest]
+    public IEnumerator TC_5_1_2_SpecialCharactersInWorldNameAreSaved()
+    {
+        string worldName = "TC_5_1_2_Special" + Path.DirectorySeparatorChar + "Name";
+        WorldSaveSystem.PendingWorldName = worldName;
+        yield return LoadGameplay();
+
+        WorldSaveSystem.Instance.SaveNow();
+
+        string[] savePaths = Directory.GetFiles(worldsDirectory, "TC_5_1_2_Special*.json");
+        Assert.AreEqual(1, savePaths.Length, "A sanitized save file should exist in the Worlds directory.");
+        Assert.IsFalse(
+            Path.GetFileName(savePaths[0]).Contains(Path.DirectorySeparatorChar.ToString()),
+            "The path separator must not remain in the save filename."
+        );
+
+        SavedWorldRecord save = JsonUtility.FromJson<SavedWorldRecord>(File.ReadAllText(savePaths[0]));
+        Assert.IsNotNull(save);
+        Assert.AreEqual(worldName, save.worldName);
+        CollectionAssert.Contains(WorldSaveSystem.GetSavedWorldNames(), worldName);
+    }
+
+    // ---------------------------------------------------------
+    // TC-5.2.1
+    // Modified component transforms survive saving and loading
+    // ---------------------------------------------------------
+
+    [UnityTest]
+    public IEnumerator TC_5_2_1_ComponentTransformPersistsAfterSaveLoad()
+    {
+        const string worldName = "TC_5_2_1_ComponentTransform";
+        WorldSaveSystem.PendingWorldName = worldName;
+        yield return LoadGameplay();
+
+        BasicCircuit placed = CreateBasicCircuit();
+        Vector3 expectedPosition = placed.Led.transform.position + new Vector3(4f, 0f, 0f);
+        Quaternion expectedRotation = Quaternion.Euler(0f, 45f, 0f);
+        placed.Led.transform.position = expectedPosition;
+        placed.Led.transform.rotation = expectedRotation;
+
+        WorldSaveSystem.Instance.SaveNow();
+        SavedWorldRecord save = ReadSavedWorld(worldName);
+        WorldSaveSystem.SavedBlock savedLed = save.blocks.Single(block =>
+            block.prefabName == "Viewer Block");
+        Assert.That(Vector3.Distance(savedLed.position, expectedPosition), Is.LessThan(0.001f));
+        Assert.That(Quaternion.Angle(savedLed.rotation, expectedRotation), Is.LessThan(0.01f));
+
+        yield return OpenSavedWorldFromMenu(worldName);
+
+        StateViewerBlock restoredLed = Object.FindObjectsByType<StateViewerBlock>(FindObjectsSortMode.None)
+            .Single();
+        Assert.That(Vector3.Distance(restoredLed.transform.position, expectedPosition), Is.LessThan(0.001f));
+        Assert.That(Quaternion.Angle(restoredLed.transform.rotation, expectedRotation), Is.LessThan(0.01f));
+    }
+
+    // ---------------------------------------------------------
+    // TC-5.2.2
+    // Logic gate output remains consistent after saving and loading
+    // ---------------------------------------------------------
+
+    [UnityTest]
+    public IEnumerator TC_5_2_2_LogicGateStateRemainsConsistentAfterSaveLoad()
+    {
+        if (!SimulationDriver.SimulationAvailable)
+            Assert.Ignore("Native signal evaluation requires a supported platform.");
+
+        const string worldName = "TC_5_2_2_GateState";
+        WorldSaveSystem.PendingWorldName = worldName;
+        yield return LoadGameplay();
+
+        BasicCircuit placed = CreateBasicCircuit();
+        yield return null;
+
+        SimulationDriver driver = Object.FindFirstObjectByType<SimulationDriver>();
+        Assert.IsNotNull(driver);
+        placed.Sources[0].SetState(0);
+        driver.Simulate(Object.FindObjectsByType<LogicSignalBlock>(FindObjectsSortMode.None));
+        Assert.AreEqual(0, placed.Gate.DisplayedState, "AND(0, 1) should be low before saving.");
+
+        WorldSaveSystem.Instance.SaveNow();
+        SavedWorldRecord save = ReadSavedWorld(worldName);
+        WorldSaveSystem.SavedBlock[] savedSources = save.blocks
+            .Where(block => block.prefabName == "Voltage Source")
+            .ToArray();
+        Assert.AreEqual(2, savedSources.Length);
+
+        yield return OpenSavedWorldFromMenu(worldName);
+
+        BasicCircuit restored = FindBasicCircuit();
+        AssertBasicCircuitConnections(restored);
+        restored.Sources[0].SetState(0);
+        restored.Sources[1].SetState(1);
+
+        driver = Object.FindFirstObjectByType<SimulationDriver>();
+        Assert.IsNotNull(driver);
+        driver.Simulate(Object.FindObjectsByType<LogicSignalBlock>(FindObjectsSortMode.None));
+        Assert.AreEqual(0, restored.Gate.DisplayedState, "AND(0, 1) should remain low after loading.");
+        Assert.AreEqual(0, restored.Led.SignalState);
+
+        restored.Sources[0].SetState(1);
+        driver.Simulate(Object.FindObjectsByType<LogicSignalBlock>(FindObjectsSortMode.None));
+        Assert.AreEqual(1, restored.Gate.DisplayedState, "AND(1, 1) should become high after loading.");
+        Assert.AreEqual(1, restored.Led.SignalState);
+    }
+
+    // ---------------------------------------------------------
+    // TC-5 System
+    // Save and reopen a complete circuit world
+    // ---------------------------------------------------------
+
+    [UnityTest]
+    public IEnumerator TC_5_SaveLoadRoundTripPreservesCircuitWorld()
+    {
+        const string worldName = "TC_5_SaveLoadCircuit";
+        WorldSaveSystem.PendingWorldName = worldName;
+        yield return LoadGameplay();
+
+        BasicCircuit placed = CreateBasicCircuit();
+        yield return null;
+        Netlist beforeLoad = AssertBasicCircuitConnections(placed);
+        string[] originalConnections = ConnectionSignatures(beforeLoad);
+        WorldSaveSystem.Instance.SaveNow();
+
+        SavedWorldRecord save = ReadSavedWorld(worldName);
+        CollectionAssert.AreEquivalent(
+            new[] { "AND Gate", "Voltage Source", "Voltage Source", "Wires", "Viewer Block" },
+            save.blocks
+                .Where(block => block.prefabName == "AND Gate" ||
+                                block.prefabName == "Voltage Source" ||
+                                block.prefabName == "Wires" ||
+                                block.prefabName == "Viewer Block")
+                .Select(block => block.prefabName)
+                .ToArray()
+        );
+
+        yield return OpenSavedWorldFromMenu(worldName);
+
+        BasicCircuit restored = FindBasicCircuit();
+        Netlist afterLoad = AssertBasicCircuitConnections(restored);
+        CollectionAssert.AreEquivalent(originalConnections, ConnectionSignatures(afterLoad));
     }
 
     // ---------------------------------------------------------
