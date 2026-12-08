@@ -279,6 +279,8 @@ public class ControlsKeybindTests
     {
         keyboard = InputSystem.AddDevice<Keyboard>();
         mouse = InputSystem.AddDevice<Mouse>();
+        keyboard.MakeCurrent();
+        mouse.MakeCurrent();
 
         hadMoveForwardPreference = PlayerPrefs.HasKey(MoveForwardPreference);
         previousMoveForwardPreference = PlayerPrefs.GetInt(MoveForwardPreference);
@@ -307,11 +309,17 @@ public class ControlsKeybindTests
         if (mouse != null && mouse.added) InputSystem.RemoveDevice(mouse);
     }
 
-    private void Press(Key key) =>
+    private void Press(Key key)
+    {
+        keyboard.MakeCurrent();
         InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+    }
 
-    private void Release() =>
+    private void Release()
+    {
+        keyboard.MakeCurrent();
         InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+    }
 
     private IEnumerator LoadControlsPage()
     {
@@ -455,6 +463,7 @@ public class ControlsKeybindTests
 
         Quaternion initialPlayerRotation = player.transform.rotation;
         Quaternion initialCameraRotation = player.cameraSettings.camera.transform.localRotation;
+        mouse.MakeCurrent();
         InputSystem.QueueStateEvent(
             mouse,
             new MouseState
