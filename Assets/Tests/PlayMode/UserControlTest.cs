@@ -263,7 +263,7 @@ public class DefaultKeybindTests
     }
 }
 
-public class ControlsKeybindTests : InputTestFixture
+public class ControlsKeybindTests
 {
     private const string MoveForwardPreference = "Keybind.MoveForward";
     private const string MainMenuScene = "MainMenu";
@@ -274,9 +274,9 @@ public class ControlsKeybindTests : InputTestFixture
     private bool hadMoveForwardPreference;
     private int previousMoveForwardPreference;
 
-    public override void Setup()
+    [SetUp]
+    public void Setup()
     {
-        base.Setup();
         keyboard = InputSystem.AddDevice<Keyboard>();
         mouse = InputSystem.AddDevice<Mouse>();
 
@@ -285,7 +285,8 @@ public class ControlsKeybindTests : InputTestFixture
         PlayerPrefs.DeleteKey(MoveForwardPreference);
     }
 
-    public override void TearDown()
+    [TearDown]
+    public void TearDown()
     {
         if (hadMoveForwardPreference)
             PlayerPrefs.SetInt(MoveForwardPreference, previousMoveForwardPreference);
@@ -294,7 +295,6 @@ public class ControlsKeybindTests : InputTestFixture
         PlayerPrefs.Save();
 
         Time.timeScale = 1f;
-        base.TearDown();
     }
 
     [UnityTearDown]
@@ -303,7 +303,15 @@ public class ControlsKeybindTests : InputTestFixture
         WorldSaveSystem.PendingWorldName = null;
         yield return SceneManager.LoadSceneAsync("EmptyScene");
         yield return null;
+        if (keyboard != null && keyboard.added) InputSystem.RemoveDevice(keyboard);
+        if (mouse != null && mouse.added) InputSystem.RemoveDevice(mouse);
     }
+
+    private void Press(Key key) =>
+        InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+
+    private void Release() =>
+        InputSystem.QueueStateEvent(keyboard, new KeyboardState());
 
     private IEnumerator LoadControlsPage()
     {
@@ -342,9 +350,9 @@ public class ControlsKeybindTests : InputTestFixture
         GetMoveForwardButton(menu).onClick.Invoke();
         yield return null;
 
-        Press(keyboard.iKey);
+        Press(Key.I);
         yield return null;
-        Release(keyboard.iKey);
+        Release();
         yield return null;
     }
 
@@ -388,7 +396,7 @@ public class ControlsKeybindTests : InputTestFixture
         Rigidbody rigidbody = player.GetComponent<Rigidbody>();
         Assert.IsNotNull(rigidbody);
 
-        Press(keyboard.iKey);
+        Press(Key.I);
         yield return null;
 
         Assert.Greater(
@@ -436,14 +444,14 @@ public class ControlsKeybindTests : InputTestFixture
         Rigidbody rigidbody = player.GetComponent<Rigidbody>();
         Assert.IsNotNull(rigidbody);
 
-        Press(keyboard.iKey);
+        Press(Key.I);
         yield return null;
         Assert.Greater(
             Vector3.Dot(rigidbody.linearVelocity, player.transform.forward),
             0.01f,
             "The saved movement binding did not work in gameplay."
         );
-        Release(keyboard.iKey);
+        Release();
 
         Quaternion initialPlayerRotation = player.transform.rotation;
         Quaternion initialCameraRotation = player.cameraSettings.camera.transform.localRotation;

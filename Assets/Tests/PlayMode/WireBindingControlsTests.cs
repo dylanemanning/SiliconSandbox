@@ -6,6 +6,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -14,6 +15,11 @@ public abstract class ProjectInputTestFixture : InputTestFixture
 {
     public override void Setup()
     {
+        foreach (var module in Object.FindObjectsByType<InputSystemUIInputModule>(
+                     FindObjectsInactive.Exclude,
+                     FindObjectsSortMode.None))
+            module.enabled = false;
+
         base.Setup();
         // The application does not opt into this experimental cache; InputTestFixture does.
         InputSystem.settings.SetInternalFeatureFlag("USE_READ_VALUE_CACHING", false);
