@@ -64,10 +64,6 @@ jobs:
           coverageEnabled: false
           artifactsPath: artifacts/editmode
 
-      - name: Return license
-        uses: game-ci/unity-return-license@v2
-        if: always()
-
       - name: Upload test results
         uses: actions/upload-artifact@v4
         if: always()
