@@ -217,6 +217,7 @@ public class WorldSaveSystem : MonoBehaviour
             error = "Enter a name for the imported world.";
             return false;
         }
+        if (!IsValidWorldName(worldName, out error)) return false;
 
         if (!WorldFileValidator.TryReadFile(sourcePath, out string json, out error) ||
             !WorldFileValidator.TryValidate(json, out error))
@@ -390,6 +391,7 @@ public class WorldSaveSystem : MonoBehaviour
                 throw;
             }
 
+            // TODO: Update World Backup folder as well
             WorldName = newWorldName;
             savePending = false;
             try
