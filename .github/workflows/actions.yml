@@ -32,6 +32,32 @@ jobs:
         with:
           lfs: true
 
+      - name: Free disk space for Unity Windows image
+        shell: pwsh
+        run: |
+          $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+          Write-Host ("C: free before cleanup: {0:N1} GB" -f ($disk.FreeSpace / 1GB))
+
+          $pathsToRemove = @()
+          if ($env:RUNNER_TOOL_CACHE -and (Test-Path -LiteralPath $env:RUNNER_TOOL_CACHE)) {
+            $pathsToRemove += $env:RUNNER_TOOL_CACHE
+          }
+
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (Test-Path -LiteralPath $vswhere) {
+            $pathsToRemove += & $vswhere -all -property installationPath
+          }
+
+          foreach ($path in ($pathsToRemove | Where-Object { $_ } | Sort-Object -Unique)) {
+            if (Test-Path -LiteralPath $path) {
+              Write-Host "Removing unused tool installation: $path"
+              Remove-Item -LiteralPath $path -Recurse -Force
+            }
+          }
+
+          $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+          Write-Host ("C: free after cleanup: {0:N1} GB" -f ($disk.FreeSpace / 1GB))
+
       - name: Cache Unity Library
         uses: actions/cache@v4
         with:
