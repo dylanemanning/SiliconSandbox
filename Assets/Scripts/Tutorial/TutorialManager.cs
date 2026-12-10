@@ -20,6 +20,8 @@ public class TutorialManager : MonoBehaviour
 {
     private const float ScanInterval = .1f;
     private const float CompletedMessageSeconds = 2f;
+    /// <summary>How long a finished step stays on screen, marked done, before the next one replaces it.</summary>
+    public const float AdvanceDelaySeconds = .5f;
 
     private static readonly Color Accent = new Color(.96f, .75f, .34f, 1f);
     private static readonly Color Muted = new Color(.72f, .8f, .82f, 1f);
@@ -47,6 +49,10 @@ public class TutorialManager : MonoBehaviour
     private PackageDefinition lastPackage;
     private float nextScanAt, completedUntil;
     private string completedTitle;
+    private float advanceAt = -1f;
+
+    /// <summary>The current step is done and the next one appears shortly.</summary>
+    public bool IsAdvancing => advanceAt >= 0f;
     private bool firstScan = true;
     private readonly HashSet<int> rowBlockIds = new HashSet<int>();
     private readonly HashSet<int> knownBlocks = new HashSet<int>();
@@ -129,22 +135,32 @@ public class TutorialManager : MonoBehaviour
         if (KeybindSettings.WasPressedThisFrame(Key.Enter) || KeybindSettings.WasPressedThisFrame(Key.NumpadEnter))
         {
             completedTitle = null; // A skipped step was not done.
+            advanceAt = -1f;
             Run.Next();
         }
         else if (KeybindSettings.WasPressedThisFrame(Key.Backspace))
         {
             completedTitle = null;
+            advanceAt = -1f;
             Run.Back();
         }
-        else
+        else if (!IsAdvancing)
         {
-            string title = Run.Current.Title;
-            if (Run.Update())
+            // Leave the finished step up, marked done, so the player sees what they achieved.
+            if (Run.CurrentStepDone)
             {
-                completedTitle = title;
-                completedUntil = Time.unscaledTime + CompletedMessageSeconds;
+                advanceAt = Time.unscaledTime + AdvanceDelaySeconds;
                 Render();
             }
+        }
+        else if (Time.unscaledTime >= advanceAt)
+        {
+            string title = Run.Current.Title;
+            advanceAt = -1f;
+            Run.Next();
+            completedTitle = title;
+            completedUntil = Time.unscaledTime + CompletedMessageSeconds;
+            Render();
         }
 
         if (completedTitle != null && Time.unscaledTime >= completedUntil)
@@ -411,15 +427,19 @@ public class TutorialManager : MonoBehaviour
         TutorialKeys keys = TutorialKeys.Current();
         ProgressText.text = $"TUTORIAL   STEP {Run.Index + 1} OF {Run.Count}";
         TitleText.text = step.Title;
+        TitleText.color = IsAdvancing ? Success : Color.white;
         BodyText.text = step.Body(keys);
         string hint = step.InventoryHint != null
             ? step.InventoryHint(keys)
             : $"Close the inventory with {TutorialSteps.K("E")} to carry on.";
-        BannerText.text = $"<color=#{ColorUtility.ToHtmlStringRGB(Accent)}>STEP {Run.Index + 1}: {step.Title}</color>   {hint}";
+        BannerText.text = IsAdvancing
+            ? $"<color=#{ColorUtility.ToHtmlStringRGB(Success)}>STEP {Run.Index + 1}: {step.Title}   Done!</color>"
+            : $"<color=#{ColorUtility.ToHtmlStringRGB(Accent)}>STEP {Run.Index + 1}: {step.Title}</color>   {hint}";
         string controls = step.IsInfo ? "Enter: continue" : "Enter: skip this step";
         if (Run.Index > 0) controls += "     Backspace: back";
-        FooterText.text = completedTitle != null
-            ? $"<color=#{ColorUtility.ToHtmlStringRGB(Success)}>Done: {completedTitle}</color>\n{controls}"
+        string success = ColorUtility.ToHtmlStringRGB(Success);
+        FooterText.text = IsAdvancing ? $"<color=#{success}>Done!</color>\n{controls}"
+            : completedTitle != null ? $"<color=#{success}>Done: {completedTitle}</color>\n{controls}"
             : controls;
     }
 }

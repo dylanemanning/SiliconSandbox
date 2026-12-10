@@ -169,11 +169,19 @@ public class TutorialPlayTests : ProjectInputTestFixture
         PressAndRelease(keyboard.enterKey); yield return null; yield return null;
         Assert.That(tutorial.Run.Current.Title, Is.EqualTo("Walk"), "Enter skips the look step.");
 
-        // Walking forward finishes the walk step by itself.
+        // Walking forward finishes the walk step by itself. The finished step stays
+        // on screen, marked done, for a moment before the next one replaces it.
         Press(keyboard.wKey);
         float until = Time.time + 10f;
-        while (tutorial.Run.Current.Title == "Walk" && Time.time < until) yield return null;
+        while (!tutorial.IsAdvancing && Time.time < until) yield return null;
         Release(keyboard.wKey);
+        Assert.That(tutorial.IsAdvancing, Is.True, "Walking finishes the walk step.");
+        Assert.That(tutorial.Run.Current.Title, Is.EqualTo("Walk"));
+        StringAssert.Contains("Done!", tutorial.FooterText.text);
+        float finished = Time.unscaledTime;
+        while (tutorial.Run.Current.Title == "Walk" && Time.unscaledTime < finished + 5f) yield return null;
+        Assert.That(Time.unscaledTime - finished, Is.GreaterThan(TutorialManager.AdvanceDelaySeconds - .1f),
+            "The next step waits about half a second.");
         Assert.That(tutorial.Run.Current.Title, Is.EqualTo("Jump"));
         StringAssert.Contains("Done: Walk", tutorial.FooterText.text);
 

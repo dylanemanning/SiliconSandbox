@@ -128,10 +128,13 @@ public sealed class TutorialRun
     public TutorialStep Current => steps[Index];
     public event Action StepChanged;
 
+    /// <summary>True once the player has done what the current action step asks.</summary>
+    public bool CurrentStepDone => !Finished && !Current.IsInfo && Current.IsDone(tracker, atStepStart);
+
     /// <summary>Moves on when the current action step is done. Returns true if it moved.</summary>
     public bool Update()
     {
-        if (Finished || Current.IsInfo || !Current.IsDone(tracker, atStepStart)) return false;
+        if (!CurrentStepDone) return false;
         Next();
         return true;
     }

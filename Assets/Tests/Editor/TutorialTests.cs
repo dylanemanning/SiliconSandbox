@@ -92,7 +92,10 @@ public class TutorialTests
         Assert.That(run.Update(), Is.False, "Walking before the step does not count.");
         tracker.WalkDistance += 3;
         Assert.That(run.Update(), Is.False);
+        Assert.That(run.CurrentStepDone, Is.False);
         tracker.WalkDistance += 2;
+        Assert.That(run.CurrentStepDone, Is.True);
+        Assert.That(run.Current.Title, Is.EqualTo("Walk"), "Being done does not move on by itself.");
         Assert.That(run.Update(), Is.True);
         Assert.That(run.Current.Title, Is.EqualTo("Jump"));
     }
