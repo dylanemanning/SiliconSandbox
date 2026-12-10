@@ -65,5 +65,5 @@
         "*.slnx": "*.csproj",
         "*": "$(capture).meta"
     },
-    "dotnet.defaultSolution": "SiliconSandbox.slnx"
+    "dotnet.defaultSolution": "Silicon Sandbox.slnx"
 }

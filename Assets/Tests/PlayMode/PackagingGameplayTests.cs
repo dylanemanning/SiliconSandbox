@@ -12,7 +12,7 @@ using UnityEngine.UI;
 // End to end in the gameplay scene: build a circuit with the real prefabs, select
 // it with the packaging wand, create the package in the packaging window, find it
 // in the inventory, place a copy and drive it.
-public class PackagingGameplayTests : InputTestFixture
+public class PackagingGameplayTests : ProjectInputTestFixture
 {
     private Mouse mouse;
     private Keyboard keyboard;
@@ -262,7 +262,7 @@ public class PackagingGameplayTests : InputTestFixture
     [UnityTest]
     public IEnumerator SavedWorldReloadsItsPackagesEvenWithoutTheLibraryFile()
     {
-        string world = "TC_PackagingSave_" + System.Guid.NewGuid().ToString("N");
+        string world = "PkgSave_" + System.Guid.NewGuid().ToString("N").Substring(0, 12);
         try
         {
             WorldSaveSystem.PendingWorldName = world;
