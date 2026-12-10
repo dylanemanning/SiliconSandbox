@@ -91,16 +91,37 @@ public class WireTopologyTests
         Assert.That(unrelated.EndpointMask, Is.EqualTo(Bit(Vector3Int.right)));
     }
 
+    [TestCase(1, 0, 0)] [TestCase(-1, 0, 0)]
+    [TestCase(0, 1, 0)] [TestCase(0, -1, 0)]
+    [TestCase(0, 0, 1)] [TestCase(0, 0, -1)]
+    public void ASingleArmRunsStraightThroughItsBlock(int x, int y, int z)
+    {
+        var face = new Vector3Int(x, y, z);
+        Assert.That(WireTopology.WholeMask(Bit(face)), Is.EqualTo(Bit(face) | Bit(-face)));
+        int elbow = Bit(face) | Bit(new Vector3Int(y, z, x));
+        Assert.That(WireTopology.WholeMask(elbow), Is.EqualTo(elbow), "Other shapes are already whole.");
+    }
+
     [Test]
-    public void DeletingTheCellBesideAFreeEndRemovesItsNowEmptyNeighbor()
+    public void BreakingAWireLeavesItsNeighborsWhole()
+    {
+        int straight = Bit(Vector3Int.left) | Bit(Vector3Int.right);
+        var before = Wire(Vector3Int.left, straight);
+        var broken = Wire(Vector3Int.zero, straight);
+        var elbow = Wire(Vector3Int.right, Bit(Vector3Int.left) | Bit(Vector3Int.forward));
+        WireTopology.Detach(broken);
+        Assert.That(before.EndpointMask, Is.EqualTo(straight));
+        Assert.That(elbow.EndpointMask, Is.EqualTo(Bit(Vector3Int.left) | Bit(Vector3Int.forward)));
+    }
+
+    [Test]
+    public void BreakingAWireCompletesAnOldHalfWireBesideIt()
     {
         var middle = Wire(Vector3Int.zero, Bit(Vector3Int.left) | Bit(Vector3Int.right));
-        var freeEnd = Wire(Vector3Int.right, Bit(Vector3Int.left));
-        freeEnd.GetComponent<Block>().RegisterCells();
-        Assert.That(Block.IsCellOccupied(Origin + Vector3Int.right), Is.True);
+        var halfEnd = Wire(Vector3Int.right, Bit(Vector3Int.left));
         WireTopology.Detach(middle);
-        Assert.That(freeEnd == null, Is.True, "No invisible zero-arm block should remain.");
-        Assert.That(Block.IsCellOccupied(Origin + Vector3Int.right), Is.False);
+        Assert.That(halfEnd != null, Is.True, "Breaking one wire must not delete another.");
+        Assert.That(halfEnd.EndpointMask, Is.EqualTo(Bit(Vector3Int.left) | Bit(Vector3Int.right)));
     }
 
     [Test]

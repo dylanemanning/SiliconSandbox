@@ -39,6 +39,7 @@ public class MenuTraversal : MonoBehaviour
     {
         EnsureStyler();
         ResolveSettingsControlsPanel();
+        InitializeVideoSettingsMenu();
 
         mainMenuPanel.SetActive(true);
         LoadPanel.SetActive(false);
@@ -56,6 +57,32 @@ public class MenuTraversal : MonoBehaviour
         {
             menuStyler.Apply();
         }
+
+        // The pause menu's Backups button comes back here with the world to show.
+        string backupsWorld = WorldBackupsPanel.ConsumePendingWorldName();
+        if (!string.IsNullOrWhiteSpace(backupsWorld))
+        {
+            openLoad();
+            OpenBackups(backupsWorld);
+        }
+    }
+
+    // Shows the Backups panel (WorldBackupsPanel) for one saved world.
+    public void OpenBackups(string worldName)
+    {
+        if (string.IsNullOrWhiteSpace(worldName) || LoadPanel == null) return;
+        CloseDeleteConfirmation();
+        WorldBackupsPanel.Show(
+            LoadPanel.transform,
+            worldName,
+            savedWorldButtonPrefab,
+            worldNameInput,
+            menuStyler,
+            () =>
+            {
+                PopulateSavedWorlds();
+                if (menuStyler != null) menuStyler.Apply();
+            });
     }
 
     private void EnsureStyler()
@@ -187,6 +214,20 @@ public class MenuTraversal : MonoBehaviour
             if (label != null) label.text = worldName;
             loadButton.onClick.AddListener(() => loadWorld(worldName));
 
+            Button backupsButton = Instantiate(savedWorldButtonPrefab, row.transform);
+            backupsButton.name = "BackupsWorldButton";
+            LayoutElement backupsLayout = backupsButton.GetComponent<LayoutElement>();
+            if (backupsLayout == null) backupsLayout = backupsButton.gameObject.AddComponent<LayoutElement>();
+            backupsLayout.minHeight = rowHeight;
+            backupsLayout.minWidth = 150f;
+            backupsLayout.preferredWidth = 150f;
+            backupsLayout.flexibleWidth = 0f;
+            backupsLayout.preferredHeight = rowHeight;
+            backupsLayout.flexibleHeight = 0f;
+            TMP_Text backupsLabel = backupsButton.GetComponentInChildren<TMP_Text>(true);
+            if (backupsLabel != null) backupsLabel.text = "Backups";
+            backupsButton.onClick.AddListener(() => OpenBackups(worldName));
+
             Button deleteButton = Instantiate(savedWorldButtonPrefab, row.transform);
             ColorBlock deleteColors = deleteButton.colors;
             deleteButton.name = "DeleteWorldButton";
@@ -256,10 +297,19 @@ public class MenuTraversal : MonoBehaviour
         {
             TMP_Text message = Instantiate(textTemplate.gameObject, dialog.transform).GetComponent<TMP_Text>();
             message.gameObject.name = "ConfirmationMessage";
-            message.text = $"Delete '{worldName}'?\nThis save cannot be restored.";
+            int backupCount = WorldBackups.Count(worldName);
+            message.text = backupCount == 0
+                ? $"Delete '{worldName}'?\nThis save cannot be restored."
+                : $"Delete '{worldName}' and its {backupCount} backup{(backupCount == 1 ? "" : "s")}?\nThis cannot be undone.";
             message.alignment = TextAlignmentOptions.Center;
+            message.verticalAlignment = VerticalAlignmentOptions.Middle;
+            message.textWrappingMode = TextWrappingModes.Normal;
+            message.overflowMode = TextOverflowModes.Ellipsis;
             message.enableAutoSizing = true;
             message.fontSize = 24f;
+            message.fontSizeMin = 14f;
+            message.fontSizeMax = 24f;
+            message.color = new Color(146, 146, 146, 255);
             RectTransform messageRect = message.rectTransform;
             messageRect.anchorMin = new Vector2(0.05f, 0.42f);
             messageRect.anchorMax = new Vector2(0.95f, 0.95f);
@@ -311,6 +361,10 @@ public class MenuTraversal : MonoBehaviour
         {
             CloseDeleteConfirmation();
             PopulateSavedWorlds();
+            if (menuStyler != null)
+            {
+                menuStyler.Apply();
+            }
         }
     }
 
@@ -428,6 +482,7 @@ public class MenuTraversal : MonoBehaviour
     public void closeLoad()
     {
         CloseDeleteConfirmation();
+        if (WorldBackupsPanel.Current != null) WorldBackupsPanel.Current.Close();
         LoadPanel.SetActive(false);
         mainMenuPanel.SetActive(true);
         if (menuStyler != null)
@@ -467,6 +522,7 @@ public class MenuTraversal : MonoBehaviour
         settingsPanel.SetActive(true);
 
         ResolveSettingsControlsPanel();
+        InitializeVideoSettingsMenu();
         if (settingsControlsPanel != null)
         {
             ControlsKeybindsMenu controlsMenu = settingsControlsPanel.GetComponent<ControlsKeybindsMenu>();
@@ -502,6 +558,19 @@ public class MenuTraversal : MonoBehaviour
         {
             menuStyler.Apply();
         }
+    }
+
+    private void InitializeVideoSettingsMenu()
+    {
+        if (settingsVideoPanel == null) return;
+
+        VideoSettingsMenu videoSettingsMenu = settingsVideoPanel.GetComponent<VideoSettingsMenu>();
+        if (videoSettingsMenu == null)
+        {
+            videoSettingsMenu = settingsVideoPanel.AddComponent<VideoSettingsMenu>();
+        }
+
+        videoSettingsMenu.Initialize();
     }
 
     public void openControlsTab()

@@ -11,18 +11,19 @@ public class HotbarManager : MonoBehaviour
     public int SelectedSlotIndex => selectedSlot;
     public int SlotCount => slots != null ? slots.Length : 0;
     public HotbarSlot GetSlot(int index) => slots != null && index >= 0 && index < slots.Length ? slots[index] : null;
+    public InventoryItem SelectedItem => GetSlot(selectedSlot)?.Item;
+    public bool IsPackagingWandSelected => SelectedItem?.ItemType == InventoryItemType.PackagingWand;
 
     public bool AssignItem(int index, InventoryItem item)
     {
         var slot = GetSlot(index);
-        if (slot == null || item == null || item.Prefab == null) return false;
+        if (slot == null || item == null ||
+            (item.Prefab == null && item.ItemType != InventoryItemType.PackagingWand)) return false;
         slot.SetItem(item);
         return true;
     }
 
-    public Block SelectedBlock => slots != null && slots.Length > 0
-        ? slots[selectedSlot].BlockPrefab
-        : null;
+    public Block SelectedBlock => GetSlot(selectedSlot)?.BlockPrefab;
 
     private void Start()
     {
@@ -35,7 +36,7 @@ public class HotbarManager : MonoBehaviour
     private void Update()
     {
         if (PauseManager.IsPaused || InventoryGrid.IsOpen || InventoryGrid.ClosedThisFrame ||
-            Player.IsTypingSignalLabel) return;
+            Player.IsTypingSignalLabel || PackagingWandController.IsConfirmationOpen) return;
         if (Keyboard.current == null)
             return;
 
@@ -75,22 +76,30 @@ public class HotbarManager : MonoBehaviour
         {
             SelectSlot(8);
         }
-        else if (Mouse.current != null && slots != null && slots.Length > 0)
+        else
         {
-            float scroll = Mouse.current.scroll.ReadValue().y;
-
-            if (scroll > 0)
-            {
-                SelectSlot((selectedSlot - 1 + slots.Length) % slots.Length);
-            }
-            else if (scroll < 0)
-            {
-                SelectSlot((selectedSlot + 1) % slots.Length);
-            }
+            ScrollSelection(KeybindSettings.ReadHotbarScroll());
         }
     }
 
-    private void SelectSlot(int index)
+    /// <summary>Moves the selection one slot per scroll event: up selects the previous slot.</summary>
+    public void ScrollSelection(float scroll)
+    {
+        if (slots == null || slots.Length == 0 || scroll == 0) return;
+        SelectSlot(scroll > 0
+            ? (selectedSlot - 1 + slots.Length) % slots.Length
+            : (selectedSlot + 1) % slots.Length);
+    }
+
+    /// <summary>The leftmost slot without an item, or -1 when every slot is filled.</summary>
+    public int FirstEmptySlot()
+    {
+        for (int i = 0; i < SlotCount; i++)
+            if (GetSlot(i) != null && GetSlot(i).Item == null && GetSlot(i).BlockPrefab == null) return i;
+        return -1;
+    }
+
+    public void SelectSlot(int index)
     {
         if (slots == null || index < 0 || index >= slots.Length)
             return;

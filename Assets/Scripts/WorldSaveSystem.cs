@@ -20,6 +20,8 @@ public class WorldSaveSystem : MonoBehaviour
         public bool isGround;
         public bool hasWireEndpointMask;
         public int wireEndpointMask;
+        /// <summary>Set for a placed package: its definition's id.</summary>
+        public string packageId;
         public string signalLabelText;
         public bool hasSignalLabelAttachment;
         public Vector3Int signalLabelAttachmentCell;
@@ -41,6 +43,9 @@ public class WorldSaveSystem : MonoBehaviour
         public int version;
         public string worldName;
         public List<SavedBlock> blocks = new List<SavedBlock>();
+        // Every package definition the world uses (including nested ones), so the
+        // world loads even where the global package library lacks them.
+        public List<PackageDefinition> packages = new List<PackageDefinition>();
     }
 
     [Serializable]
@@ -49,6 +54,7 @@ public class WorldSaveSystem : MonoBehaviour
         public int version;
         public string worldName;
         public List<LegacySavedBlock> blocks = new List<LegacySavedBlock>();
+        public List<PackageDefinition> packages = new List<PackageDefinition>();
     }
 
     public static WorldSaveSystem Instance { get; private set; }
@@ -58,12 +64,15 @@ public class WorldSaveSystem : MonoBehaviour
     [SerializeField] private GameObject[] blockPrefabs = Array.Empty<GameObject>();
     [SerializeField] private Transform worldRoot;
     [SerializeField] private float autosaveDelay = 0.5f;
+    [Tooltip("Seconds between automatic backups while the world is open (NFR-7). 0 turns them off.")]
+    [SerializeField] private float autoBackupInterval = WorldBackups.AutoBackupIntervalSeconds;
 
     public string WorldName { get; private set; }
     private bool savePending;
     private float saveAt;
     private bool isLoading;
     private bool saveBlocked;
+    private float nextAutoBackupAt;
 
     private string SaveDirectory => Path.Combine(Application.persistentDataPath, "Worlds");
 
@@ -122,6 +131,7 @@ public class WorldSaveSystem : MonoBehaviour
 
     private void Start()
     {
+        nextAutoBackupAt = Time.unscaledTime + autoBackupInterval;
         string filePath = GetSavePath(WorldName);
         if (File.Exists(filePath))
         {
@@ -136,6 +146,23 @@ public class WorldSaveSystem : MonoBehaviour
         {
             SaveNow();
         }
+
+        if (autoBackupInterval > 0f && Time.unscaledTime >= nextAutoBackupAt)
+        {
+            nextAutoBackupAt = Time.unscaledTime + autoBackupInterval;
+            CreateAutoBackup();
+        }
+    }
+
+    // NFR-7: save any pending change, then copy the save into the world's
+    // backups. Skipped while the save is unavailable, and by WorldBackups when
+    // nothing has changed since the last autosave backup.
+    private void CreateAutoBackup()
+    {
+        if (isLoading || saveBlocked) return;
+        if (savePending) SaveNow();
+        BackupResult result = WorldBackups.CreateAutoBackup(WorldName);
+        if (!result.Success) Debug.LogWarning($"Autosave backup of '{WorldName}' failed: {result.Error}");
     }
 
     public void MarkDirty()
@@ -150,10 +177,14 @@ public class WorldSaveSystem : MonoBehaviour
         // when the application quits while loading or after a load failure.
         if (isLoading || saveBlocked) return;
         SavedWorld save = new SavedWorld { version = CurrentSaveVersion, worldName = WorldName };
+        var packageIds = new HashSet<string>();
         foreach (Block block in FindObjectsByType<Block>(FindObjectsSortMode.None))
         {
-            save.blocks.Add(CaptureBlock(block));
+            SavedBlock saved = CaptureBlock(block);
+            save.blocks.Add(saved);
+            if (!string.IsNullOrEmpty(saved.packageId)) packageIds.Add(saved.packageId);
         }
+        save.packages = PackageLibrary.Closure(packageIds);
 
         Directory.CreateDirectory(SaveDirectory);
         File.WriteAllText(GetSavePath(WorldName), JsonUtility.ToJson(save, true));
@@ -163,10 +194,12 @@ public class WorldSaveSystem : MonoBehaviour
     private static SavedBlock CaptureBlock(Block block)
     {
         LogicWireBlock wire = block.GetComponent<LogicWireBlock>();
+        PackageBlock package = block.GetComponent<PackageBlock>();
         SignalLabelBlock label = block.GetComponent<SignalLabelBlock>();
         return new SavedBlock
         {
-            prefabName = GetPrefabName(block.gameObject),
+            prefabName = package != null ? "Package" : GetPrefabName(block.gameObject),
+            packageId = package != null ? package.PackageId : null,
             position = block.transform.position,
             rotation = block.transform.rotation,
             scale = block.transform.localScale,
@@ -218,13 +251,18 @@ public class WorldSaveSystem : MonoBehaviour
         {
             if (!File.Exists(filePath)) return false;
             File.Delete(filePath);
-            return true;
         }
         catch (Exception exception)
         {
             Debug.LogError($"Could not delete world '{worldName}': {exception.Message}");
             return false;
         }
+
+        // A deleted world's backups go with it. The world itself is already
+        // gone, so a failure here is only a warning.
+        BackupResult backups = WorldBackups.DeleteAll(worldName);
+        if (!backups.Success) Debug.LogWarning(backups.Error);
+        return true;
     }
 
     private IEnumerator LoadAfterWorldGeneration(string filePath)
@@ -253,9 +291,14 @@ public class WorldSaveSystem : MonoBehaviour
         }
         // Validate references before removing anything. Silently dropping an
         // unavailable prefab would destroy authored content on the next save.
+        // Restore package definitions the library is missing from the world's own copies.
+        if (save.packages != null)
+            foreach (PackageDefinition definition in save.packages) PackageLibrary.Import(definition);
         foreach (SavedBlock savedBlock in save.blocks)
         {
-            if (savedBlock != null && FindPrefab(savedBlock.prefabName) != null) continue;
+            if (savedBlock != null && !string.IsNullOrEmpty(savedBlock.packageId) &&
+                PackageLibrary.Get(savedBlock.packageId) != null) continue;
+            if (savedBlock != null && string.IsNullOrEmpty(savedBlock.packageId) && FindPrefab(savedBlock.prefabName) != null) continue;
             saveBlocked = true;
             isLoading = false;
             Debug.LogError($"Could not load world '{WorldName}': a saved prefab is unavailable. The original file is preserved.");
@@ -271,6 +314,12 @@ public class WorldSaveSystem : MonoBehaviour
         var restoredWires = new Dictionary<LogicWireBlock, LegacySavedBlock>();
         foreach (LegacySavedBlock savedBlock in save.blocks)
         {
+            if (!string.IsNullOrEmpty(savedBlock.packageId))
+            {
+                PackageLibrary.CreateInstance(PackageLibrary.Get(savedBlock.packageId),
+                    savedBlock.position, savedBlock.rotation, worldRoot);
+                continue;
+            }
             GameObject prefab = FindPrefab(savedBlock.prefabName);
             if (prefab == null)
             {
@@ -309,8 +358,15 @@ public class WorldSaveSystem : MonoBehaviour
         }
 
         RestoreWireTopology(restoredWires, save.version);
+        // Worlds saved before wire ends were whole blocks can hold half wires.
+        foreach (LogicWireBlock wire in restoredWires.Keys)
+            wire.SetEndpointMask(WireTopology.WholeMask(wire.EndpointMask));
         savePending = false;
         isLoading = false;
+
+        // Backup of the world as it was opened, so a bad session can be undone.
+        BackupResult openBackup = WorldBackups.CreateOpenBackup(WorldName);
+        if (!openBackup.Success) Debug.LogWarning($"Could not back up '{WorldName}' on opening: {openBackup.Error}");
     }
 
     private static void RestoreWireTopology(Dictionary<LogicWireBlock, LegacySavedBlock> restoredWires, int version)

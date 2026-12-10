@@ -20,6 +20,9 @@ public class ControlsKeybindsMenu : MonoBehaviour
         ManualWire,
         DeleteWireRun,
         Interact,
+        Sprint,
+        InventorySelect,
+        InventoryQuickSelect,
         SignalVisibility
     }
 
@@ -36,6 +39,9 @@ public class ControlsKeybindsMenu : MonoBehaviour
     private Button deleteWireRunButton;
     private TMP_Text bindingFeedback;
     private Button interactButton;
+    private Button sprintButton;
+    private Button inventorySelectButton;
+    private Button inventoryQuickSelectButton;
     private Button signalVisibilityButton;
     private Button restoreDefaultsButton;
     private Button exitButton;
@@ -93,6 +99,11 @@ public class ControlsKeybindsMenu : MonoBehaviour
                 if (KeybindSettings.TrySetMouseButton("Keybind.PlaceMouseButton", mouseButton, out string error)) FinishRebinding();
                 else ShowBindingFeedback(error);
             }
+            else if (rebinding == BindingType.Interact)
+            {
+                if (KeybindSettings.TrySetInteractBinding(new WireMouseChord { MouseButton = mouseButton }, out string error)) FinishRebinding();
+                else ShowBindingFeedback(error);
+            }
             else if (rebinding == BindingType.Break)
             {
                 if (KeybindSettings.TrySetMouseButton("Keybind.BreakMouseButton", mouseButton, out string error)) FinishRebinding();
@@ -141,8 +152,8 @@ public class ControlsKeybindsMenu : MonoBehaviour
                 FinishRebinding();
                 break;
             case BindingType.Interact:
-                KeybindSettings.SetKey("Keybind.Interact", key);
-                FinishRebinding();
+                if (KeybindSettings.TrySetInteractBinding(new WireMouseChord { Key = key }, out string interactError)) FinishRebinding();
+                else ShowBindingFeedback(interactError);
                 break;
             case BindingType.SignalVisibility:
                 KeybindSettings.SetKey("Keybind.SignalVisibility", key);
@@ -150,6 +161,10 @@ public class ControlsKeybindsMenu : MonoBehaviour
                 break;
             case BindingType.FlyDown:
                 KeybindSettings.SetKey("Keybind.FlyDown", key);
+                FinishRebinding();
+                break;
+            case BindingType.Sprint:
+                KeybindSettings.SetKey("Keybind.Sprint", key);
                 FinishRebinding();
                 break;
         }
@@ -170,18 +185,31 @@ public class ControlsKeybindsMenu : MonoBehaviour
         downButton = FindButton("FlyDownRow/ShiftButton");
         interactButton = FindButton("InteractRow/InteractButton");
         if (interactButton == null) interactButton = CreateInteractRow();
+        SetRowCaption(downButton, "Crouch / Fly down");
+        sprintButton = FindButton("SprintRow/SprintButton");
+        if (sprintButton == null) sprintButton = CreateKeyRow("SprintRow", "Sprint", "SprintButton");
         manualWireButton = AddWireRow("ManualWireRow", "Manual wire (click or drag)", "ManualWireButton");
         deleteWireRunButton = AddWireRow("DeleteWireRunRow", "Delete wire run", "DeleteWireRunButton");
         signalVisibilityButton = AddWireRow("SignalVisibilityRow", "Toggle signal visibility", "SignalVisibilityButton");
-        Button resetWireButton = AddWireRow("ResetWireBindingsRow", "Wire controls", "ResetWireBindingsButton");
+        inventorySelectButton = AddWireRow("InventorySelectRow", "Inventory select (double-click / drag)", "InventorySelectButton");
+        inventoryQuickSelectButton = AddWireRow("InventoryQuickSelectRow", "Inventory quick select", "InventoryQuickSelectButton");
+        Button resetWireButton = AddWireRow("ResetWireBindingsRow", "Wire and inventory controls", "ResetWireBindingsButton");
         foreach (Button bindingButton in new[] { moveForwardButton, moveBackwardButton, moveLeftButton,
             moveRightButton, placeButton, breakButton, pauseButton, jumpButton, downButton, interactButton,
-            manualWireButton, deleteWireRunButton, signalVisibilityButton, resetWireButton })
+            sprintButton, manualWireButton, deleteWireRunButton, signalVisibilityButton, resetWireButton })
             FitRowCaption(bindingButton);
-        SetLabel(resetWireButton, "Restore wire defaults");
-        AddListener(resetWireButton, () => { KeybindSettings.ResetWireBindings(); FinishRebinding(); });
+        SetLabel(resetWireButton, "Restore defaults");
+        AddListener(resetWireButton, () =>
+        {
+            KeybindSettings.ResetWireBindings();
+            KeybindSettings.ResetInventoryBindings();
+            FinishRebinding();
+        });
+        AddListener(inventorySelectButton, () => BeginRebinding(BindingType.InventorySelect));
+        AddListener(inventoryQuickSelectButton, () => BeginRebinding(BindingType.InventoryQuickSelect));
         AddListener(manualWireButton, () => BeginRebinding(BindingType.ManualWire));
         AddListener(deleteWireRunButton, () => BeginRebinding(BindingType.DeleteWireRun));
+        CompactRows();
         CreateBindingFeedback();
         restoreDefaultsButton = FindButton("RestoreDefaultsButton");
         exitButton = FindButton("ExitButton");
@@ -197,6 +225,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
         AddListener(jumpButton, () => BeginRebinding(BindingType.Jump));
         AddListener(downButton, () => BeginRebinding(BindingType.FlyDown));
         AddListener(interactButton, () => BeginRebinding(BindingType.Interact));
+        AddListener(sprintButton, () => BeginRebinding(BindingType.Sprint));
         AddListener(signalVisibilityButton, () => BeginRebinding(BindingType.SignalVisibility));
         SetLabel(restoreDefaultsButton, "Restore defaults");
         AddListener(restoreDefaultsButton, RestoreDefaults);
@@ -220,6 +249,40 @@ public class ControlsKeybindsMenu : MonoBehaviour
             if (!label.transform.IsChildOf(button.transform)) label.text = "Interact";
         }
         return button;
+    }
+
+    // The row container has a fixed height; tighten its spacing so every row keeps a
+    // usable height after the runtime rows (Interact, Sprint, wire and inventory) are added.
+    private void CompactRows()
+    {
+        if (downButton == null) return;
+        var layout = downButton.transform.parent.parent.GetComponent<VerticalLayoutGroup>();
+        if (layout == null) return;
+        int rows = layout.transform.childCount;
+        if (rows > 13) layout.spacing = Mathf.Min(layout.spacing, 3f);
+    }
+
+    private Button CreateKeyRow(string rowName, string caption, string buttonName)
+    {
+        if (downButton == null) return null;
+        Transform template = downButton.transform.parent;
+        GameObject row = Instantiate(template.gameObject, template.parent);
+        row.name = rowName;
+        row.transform.SetSiblingIndex(template.GetSiblingIndex() + 1);
+        Button button = row.GetComponentInChildren<Button>(true);
+        button.name = buttonName;
+        button.onClick = new Button.ButtonClickedEvent();
+        SetRowCaption(button, caption);
+        return button;
+    }
+
+    private static void SetRowCaption(Button button, string caption)
+    {
+        if (button == null) return;
+        foreach (TMP_Text label in button.transform.parent.GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (!label.transform.IsChildOf(button.transform)) label.text = caption;
+        }
     }
 
     private Button FindButton(string path)
@@ -262,6 +325,8 @@ public class ControlsKeybindsMenu : MonoBehaviour
             : "Press a key or mouse button to assign this control.");
         if (bindingType == BindingType.ManualWire) SetLabel(manualWireButton, "Press a binding...");
         if (bindingType == BindingType.DeleteWireRun) SetLabel(deleteWireRunButton, "Press a binding...");
+        if (bindingType == BindingType.InventorySelect) SetLabel(inventorySelectButton, "Press a binding...");
+        if (bindingType == BindingType.InventoryQuickSelect) SetLabel(inventoryQuickSelectButton, "Press a binding...");
     }
 
     private void FinishRebinding()
@@ -282,21 +347,30 @@ public class ControlsKeybindsMenu : MonoBehaviour
         SetLabel(pauseButton, FormatKey(KeybindSettings.Pause));
         SetLabel(jumpButton, FormatKey(KeybindSettings.Jump));
         SetLabel(downButton, FormatKey(KeybindSettings.FlyDown));
-        SetLabel(interactButton, FormatKey(KeybindSettings.Interact));
+        SetLabel(interactButton, KeybindSettings.InteractBinding.ToString());
+        SetLabel(sprintButton, FormatKey(KeybindSettings.Sprint));
         SetLabel(signalVisibilityButton, FormatKey(KeybindSettings.SignalVisibility));
         SetLabel(manualWireButton, KeybindSettings.ManualWireBinding.ToString());
         SetLabel(deleteWireRunButton, KeybindSettings.DeleteWireRunBinding.ToString());
+        SetLabel(inventorySelectButton, KeybindSettings.InventorySelectBinding.ToString());
+        SetLabel(inventoryQuickSelectButton, KeybindSettings.InventoryQuickSelectBinding.ToString());
     }
 
-    private bool IsWireRebinding() => rebinding == BindingType.ManualWire || rebinding == BindingType.DeleteWireRun;
+    // Chord bindings: a key or mouse button with held modifiers.
+    private bool IsWireRebinding() => rebinding == BindingType.ManualWire || rebinding == BindingType.DeleteWireRun ||
+        rebinding == BindingType.InventorySelect || rebinding == BindingType.InventoryQuickSelect;
 
     private void CaptureWireBinding(WireMouseChord binding)
     {
         binding.Control = WireMouseChord.ControlHeld;
         binding.Shift = WireMouseChord.ShiftHeld;
         binding.Alt = WireMouseChord.AltHeld;
-        if (KeybindSettings.TrySetWireBinding(rebinding == BindingType.ManualWire, binding, out string error))
-            FinishRebinding();
+        bool inventory = rebinding == BindingType.InventorySelect || rebinding == BindingType.InventoryQuickSelect;
+        string error;
+        bool saved = inventory
+            ? KeybindSettings.TrySetInventoryBinding(rebinding == BindingType.InventoryQuickSelect, binding, out error)
+            : KeybindSettings.TrySetWireBinding(rebinding == BindingType.ManualWire, binding, out error);
+        if (saved) FinishRebinding();
         else ShowBindingFeedback(error);
     }
 
