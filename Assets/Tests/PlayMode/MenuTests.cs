@@ -301,6 +301,69 @@ public class MenuTests : ProjectInputTestFixture
         Assert.AreEqual("TC_PauseWorldLabel", worldNameLabel.text);
     }
 
+    [UnityTest]
+    public IEnumerator PauseCanvasScalesWithScreenSize()
+    {
+        yield return LoadScene(GameplayScene);
+
+        GameObject pauseCanvasObject = GameObject.Find("PauseCanvas");
+        Assert.IsNotNull(pauseCanvasObject);
+
+        CanvasScaler scaler = pauseCanvasObject.GetComponent<CanvasScaler>();
+        Assert.IsNotNull(scaler);
+        Assert.AreEqual(CanvasScaler.ScaleMode.ScaleWithScreenSize, scaler.uiScaleMode);
+        Assert.AreEqual(new Vector2(1920f, 1080f), scaler.referenceResolution);
+        Assert.AreEqual(0.5f, scaler.matchWidthOrHeight);
+    }
+
+    [UnityTest]
+    public IEnumerator PauseMenuButtonsStayAboveHotbarWhenCanvasIsShort()
+    {
+        yield return LoadScene(GameplayScene);
+
+        PauseManager pause = Object.FindFirstObjectByType<PauseManager>();
+        GameObject pauseCanvasObject = GameObject.Find("PauseCanvas");
+        Assert.IsNotNull(pause);
+        Assert.IsNotNull(pauseCanvasObject);
+
+        CanvasScaler scaler = pauseCanvasObject.GetComponent<CanvasScaler>();
+        Assert.IsNotNull(scaler);
+
+        Vector2 originalReferenceResolution = scaler.referenceResolution;
+        const float simulatedScale = 0.4f;
+        scaler.referenceResolution = new Vector2(
+            Mathf.Max(1f, Screen.width) / simulatedScale,
+            Mathf.Max(1f, Screen.height) / simulatedScale);
+        Canvas.ForceUpdateCanvases();
+
+        pause.PauseGame();
+        Canvas.ForceUpdateCanvases();
+
+        float hotbarTop = 0f;
+        Vector3[] corners = new Vector3[4];
+        foreach (HotbarSlot slot in Object.FindObjectsByType<HotbarSlot>(FindObjectsSortMode.None))
+        {
+            if (!slot.isActiveAndEnabled || !(slot.transform is RectTransform slotRect)) continue;
+            slotRect.GetWorldCorners(corners);
+            hotbarTop = Mathf.Max(hotbarTop, corners[1].y, corners[2].y);
+        }
+
+        foreach (Transform child in pause.ButtonContainer)
+        {
+            if (!child.gameObject.activeInHierarchy || !(child is RectTransform childRect)) continue;
+
+            childRect.GetWorldCorners(corners);
+            float bottom = Mathf.Min(corners[0].y, corners[1].y, corners[2].y, corners[3].y);
+            Assert.GreaterOrEqual(
+                bottom,
+                hotbarTop + 14f,
+                $"{child.name} should remain above the hotbar at a short screen scale.");
+        }
+
+        pause.ResumeGame();
+        scaler.referenceResolution = originalReferenceResolution;
+    }
+
     // ---------------------------------------------------------
     // TC-9.2.2
     // Pause menu opens settings without resuming gameplay.
