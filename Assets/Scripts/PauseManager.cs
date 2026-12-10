@@ -7,8 +7,42 @@ using TMPro;
 public class PauseManager : MonoBehaviour
 {
     [SerializeField] private GameObject pausePanel;
+    [Tooltip("Column of pause menu buttons. Left empty, the pause panel's \"Button Container\" child is used.")]
+    [SerializeField] private Transform buttonContainer;
+    [Tooltip("Pause menu title. Left empty, the pause panel's \"Title\" child is used.")]
+    [SerializeField] private RectTransform titleRect;
+    [Tooltip("Label showing the open world's name. Left empty, the pause panel's \"currentWorldName\" child is used.")]
+    [SerializeField] private RectTransform worldNameRect;
     private MainMenuStyler menuStyler;
     private TMP_Text currentWorldNameLabel;
+
+    // The pause menu's column of buttons. Code that adds its own buttons or rows
+    // to the menu (Backups, tick speed) goes through this instead of looking the
+    // objects up by name itself.
+    public Transform ButtonContainer => buttonContainer != null ? buttonContainer : buttonContainer = FindPanelChild("Button Container");
+
+    // The Resume button: the one whose click calls ResumeGame.
+    public Button ResumeButton => FindButtonCalling(nameof(ResumeGame));
+
+    private RectTransform TitleRect => titleRect != null ? titleRect : titleRect = FindPanelChild("Title") as RectTransform;
+
+    private RectTransform WorldNameRect => worldNameRect != null ? worldNameRect : worldNameRect = FindPanelChild("currentWorldName") as RectTransform;
+
+    private Transform FindPanelChild(string childName) => pausePanel != null ? pausePanel.transform.Find(childName) : null;
+
+    // The first pause menu button whose click (set in the scene) calls methodName.
+    private Button FindButtonCalling(string methodName)
+    {
+        if (pausePanel == null) return null;
+        foreach (Button candidate in pausePanel.GetComponentsInChildren<Button>(true))
+        {
+            for (int index = 0; index < candidate.onClick.GetPersistentEventCount(); index++)
+            {
+                if (candidate.onClick.GetPersistentMethodName(index) == methodName) return candidate;
+            }
+        }
+        return null;
+    }
 
     public static bool IsPaused { get; private set; }
 
@@ -86,11 +120,8 @@ public class PauseManager : MonoBehaviour
 
     private void UpdateCurrentWorldNameLabel()
     {
-        if (currentWorldNameLabel == null && pausePanel != null)
-        {
-            Transform labelTransform = pausePanel.transform.Find("currentWorldName");
-            if (labelTransform != null) currentWorldNameLabel = labelTransform.GetComponent<TMP_Text>();
-        }
+        if (currentWorldNameLabel == null && WorldNameRect != null)
+            currentWorldNameLabel = WorldNameRect.GetComponent<TMP_Text>();
 
         if (currentWorldNameLabel == null) return;
 
@@ -125,10 +156,10 @@ public class PauseManager : MonoBehaviour
     private void LayOutPausePanel()
     {
         if (pausePanel == null) return;
-        RectTransform buttons = pausePanel.transform.Find("Button Container") as RectTransform;
+        RectTransform buttons = ButtonContainer as RectTransform;
         if (buttons == null) return;
-        RectTransform title = pausePanel.transform.Find("Title") as RectTransform;
-        RectTransform worldName = pausePanel.transform.Find("currentWorldName") as RectTransform;
+        RectTransform title = TitleRect;
+        RectTransform worldName = WorldNameRect;
 
         // Distance down from the panel's top edge where the next element starts.
         float y = title != null ? title.anchoredPosition.y - title.pivot.y * title.rect.height : -212f;
@@ -197,16 +228,9 @@ public class PauseManager : MonoBehaviour
     // so it matches. Done in code so the scene file doesn't need editing.
     private void EnsureBackupsButton()
     {
-        if (pausePanel == null || pausePanel.transform.Find("Button Container/BackupsButton") != null) return;
+        if (pausePanel == null || (ButtonContainer != null && ButtonContainer.Find("BackupsButton") != null)) return;
 
-        Button template = null;
-        foreach (Button candidate in pausePanel.GetComponentsInChildren<Button>(true))
-        {
-            for (int index = 0; index < candidate.onClick.GetPersistentEventCount(); index++)
-            {
-                if (candidate.onClick.GetPersistentMethodName(index) == nameof(ReturnToMainMenu)) template = candidate;
-            }
-        }
+        Button template = FindButtonCalling(nameof(ReturnToMainMenu));
         if (template == null)
         {
             Debug.LogWarning("PauseManager: no Return to Main Menu button was found to copy, so the Backups button was not added.");

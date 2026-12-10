@@ -1,97 +1,16 @@
-// TickSpeedControl.cs — change the simulation speed in game.
+// TickSpeedControl.cs — the pause menu's tick speed row.
 //
-// One tick is one gate's propagation delay (SimulationDriver, #10). The tick
-// rate decides how fast signals visibly ripple through a circuit: slow it down
-// to watch a ripple-carry adder or a latch settle one gate at a time, speed it
-// up for big circuits.
+// [ - ]  Tick speed: 20/s  [ + ]  — steps the simulation speed through
+// TickSpeedSettings.Presets (Simulation/TickSpeedSettings.cs).
 //
-// The pause menu gets a "Tick speed" row with slower / faster buttons that step
-// through Presets. The choice is saved in PlayerPrefs and applied to the
-// SimulationDriver whenever a scene loads, so it carries across worlds and
-// sessions.
-//
-// The row adds itself to the pause menu when a scene with a PauseManager loads,
-// so neither the scene nor PauseManager needs editing.
+// The row adds itself to the pause menu, right below Resume, whenever a scene
+// with a PauseManager loads, so the scene file doesn't need editing.
 
 using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-
-public static class TickSpeedSettings
-{
-    // Ticks per second the buttons step through. The driver default (20) is one.
-    public static readonly float[] Presets = { 1f, 2f, 5f, 10f, 20f, 50f, 100f };
-    public const float Default = 20f;
-    public const string PrefsKey = "Simulation.TicksPerSecond";
-
-    public static float Min => Presets[0];
-    public static float Max => Presets[Presets.Length - 1];
-
-    // Raised after the speed changes, with the new ticks per second.
-    public static event Action<float> Changed;
-
-    // The next preset above `current` (the top preset stays where it is).
-    public static float Faster(float current)
-    {
-        foreach (float preset in Presets)
-        {
-            if (preset > current + 0.001f) return preset;
-        }
-        return Max;
-    }
-
-    // The next preset below `current` (the bottom preset stays where it is).
-    public static float Slower(float current)
-    {
-        for (int index = Presets.Length - 1; index >= 0; index--)
-        {
-            if (Presets[index] < current - 0.001f) return Presets[index];
-        }
-        return Min;
-    }
-
-    // Any stored or typed value made safe: NaN/infinity give the default, the
-    // rest is clamped to [Min, Max].
-    public static float Sanitize(float value)
-    {
-        if (float.IsNaN(value) || float.IsInfinity(value)) return Default;
-        return Mathf.Clamp(value, Min, Max);
-    }
-
-    public static float Saved => Sanitize(PlayerPrefs.GetFloat(PrefsKey, Default));
-
-    // The speed in use: the running driver's, or the saved one before it exists.
-    public static float Current
-    {
-        get
-        {
-            SimulationDriver driver = SimulationDriver.Instance;
-            return driver != null ? driver.TicksPerSecond : Saved;
-        }
-    }
-
-    // Sets the speed on the driver and saves it.
-    public static void Set(float ticksPerSecond)
-    {
-        float value = Sanitize(ticksPerSecond);
-        SimulationDriver driver = SimulationDriver.Instance;
-        if (driver != null) driver.TicksPerSecond = value;
-        PlayerPrefs.SetFloat(PrefsKey, value);
-        PlayerPrefs.Save();
-        Changed?.Invoke(value);
-    }
-
-    // Puts the saved speed on the driver (scene load).
-    public static void ApplySaved()
-    {
-        SimulationDriver driver = SimulationDriver.Instance;
-        if (driver != null) driver.TicksPerSecond = Saved;
-    }
-
-    public static string Describe(float ticksPerSecond) => $"Tick speed: {ticksPerSecond:0.##}/s";
-}
 
 // The pause menu row: [ Slower ]  Tick speed: 20/s  [ Faster ]
 public class TickSpeedControl : MonoBehaviour
@@ -113,25 +32,27 @@ public class TickSpeedControl : MonoBehaviour
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         TickSpeedSettings.ApplySaved();
-        if (UnityEngine.Object.FindFirstObjectByType<PauseManager>(FindObjectsInactive.Include) == null) return;
-        Transform container = FindPauseButtonContainer();
-        if (container != null) AddTo(container);
+        PauseManager pauseManager = FindPauseManager();
+        if (pauseManager == null) return;
+        Button resume = pauseManager.ResumeButton;
+        AddTo(pauseManager.ButtonContainer, resume != null ? resume.transform : null);
     }
 
-    // The pause panel's "Button Container", even while the panel is hidden.
+    private static PauseManager FindPauseManager() =>
+        UnityEngine.Object.FindFirstObjectByType<PauseManager>(FindObjectsInactive.Include);
+
+    // The pause menu's button column (PauseManager.ButtonContainer), even while
+    // the panel is hidden. Null when the scene has no pause menu.
     public static Transform FindPauseButtonContainer()
     {
-        foreach (RectTransform rect in UnityEngine.Object.FindObjectsByType<RectTransform>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None))
-        {
-            if (rect.name == "Button Container" && rect.parent != null && rect.parent.name == "PausePanel") return rect;
-        }
-        return null;
+        PauseManager pauseManager = FindPauseManager();
+        return pauseManager != null ? pauseManager.ButtonContainer : null;
     }
 
-    // Adds the row under the first button (Resume) and returns it. Does nothing
+    // Adds the row right below `after` (the Resume button), or below the first
+    // button when `after` isn't in the container, and returns it. Does nothing
     // if the container already has one.
-    public static TickSpeedControl AddTo(Transform container)
+    public static TickSpeedControl AddTo(Transform container, Transform after = null)
     {
         if (container == null) return null;
         Transform existing = container.Find(RowName);
@@ -139,10 +60,11 @@ public class TickSpeedControl : MonoBehaviour
 
         Button template = container.GetComponentInChildren<Button>(true);
         if (template == null) return null;
+        if (after == null || after.parent != container) after = template.transform;
 
         GameObject row = new GameObject(RowName, typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
         row.transform.SetParent(container, false);
-        row.transform.SetSiblingIndex(Mathf.Min(1, container.childCount - 1));
+        row.transform.SetSiblingIndex(after.GetSiblingIndex() + 1);
 
         RectTransform templateRect = template.GetComponent<RectTransform>();
         float height = templateRect != null && templateRect.rect.height > 1f ? templateRect.rect.height : 75f;

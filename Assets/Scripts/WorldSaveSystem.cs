@@ -149,12 +149,13 @@ public class WorldSaveSystem : MonoBehaviour
         }
     }
 
-    // NFR-7: save, then copy the save into the world's backups. Skipped while
-    // the save is unavailable, and by WorldBackups when nothing has changed.
+    // NFR-7: save any pending change, then copy the save into the world's
+    // backups. Skipped while the save is unavailable, and by WorldBackups when
+    // nothing has changed since the last autosave backup.
     private void CreateAutoBackup()
     {
         if (isLoading || saveBlocked) return;
-        SaveNow();
+        if (savePending) SaveNow();
         BackupResult result = WorldBackups.CreateAutoBackup(WorldName);
         if (!result.Success) Debug.LogWarning($"Autosave backup of '{WorldName}' failed: {result.Error}");
     }

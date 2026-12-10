@@ -585,6 +585,7 @@ public class WorldBackupsTests
     [TestCase("bad/name", TestName = "Branch_RejectsName_FileSymbol")]
     [TestCase(World, TestName = "Branch_RejectsName_SameAsAnExistingWorld")]
     [TestCase("test world", TestName = "Branch_RejectsName_ExistingWorldInAnotherCase")]
+    [TestCase("Tutorial", TestName = "Branch_RejectsName_ReservedTutorial")]
     public void Branch_RejectsUnusableNames_AndCreatesNothing(string name)
     {
         WriteSave(SaveJson(2));

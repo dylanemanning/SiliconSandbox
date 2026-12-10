@@ -96,6 +96,18 @@ public class TickSpeedControlTests
     }
 
     [UnityTest]
+    public IEnumerator TickSpeedRow_SitsRightBelowResume()
+    {
+        yield return LoadGameplay();
+        PauseManager pauseManager = Object.FindFirstObjectByType<PauseManager>();
+        Assert.IsNotNull(pauseManager.ResumeButton, "The pause menu should have a Resume button.");
+
+        Transform row = pauseManager.ButtonContainer.Find(TickSpeedControl.RowName);
+        Assert.IsNotNull(row);
+        Assert.AreEqual(pauseManager.ResumeButton.transform.GetSiblingIndex() + 1, row.GetSiblingIndex());
+    }
+
+    [UnityTest]
     public IEnumerator OnlyOneRowIsAdded_HoweverOftenTheSceneLoads()
     {
         yield return LoadGameplay();

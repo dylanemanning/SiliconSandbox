@@ -98,7 +98,12 @@ public static class WorldBackups
     public const int AutoBackupsAlwaysKept = 4;
 
     // Same limit as MenuTraversal.MaxWorldNameCharacters (PR #151). Keep in step.
+    // TODO when merging with #151: use its constant and IsValidWorldName instead.
     public const int MaxWorldNameLength = 20;
+
+    // Names a new world can't use. "tutorial" is the tutorial world in PR #151
+    // (WorldSaveSystem.TutorialWorldName) and is hidden from the Load list.
+    public static readonly string[] ReservedWorldNames = { "tutorial" };
 
     private const string BackupFolderName = "Backups";
     private const string BranchInfoFileName = "branch-info.json";
@@ -434,6 +439,11 @@ public static class WorldBackups
         {
             if (char.IsControl(character) || Array.IndexOf(Path.GetInvalidFileNameChars(), character) >= 0)
                 return "World names cannot contain control characters or file-name symbols.";
+        }
+
+        foreach (string reserved in ReservedWorldNames)
+        {
+            if (string.Equals(name, reserved, StringComparison.OrdinalIgnoreCase)) return $"'{name}' is reserved. Choose another name.";
         }
 
         if (File.Exists(GetSavePath(name)) || SavedWorldNameExists(name)) return "World Name Already Exists";
