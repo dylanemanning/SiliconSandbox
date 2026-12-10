@@ -33,10 +33,10 @@ public class InventoryCatalogTests
         var blocks = Catalog.Items.Where(i=>i.ItemType==InventoryItemType.Block).ToArray();
         var gates=blocks.Select(i=>i.Prefab.GetComponent<GateBlock>()).Where(g=>g!=null).ToArray();
         Assert.That(gates.Select(g=>g.GateType).Distinct().Count(),Is.EqualTo(8));
-        Assert.That(Catalog.Items.Count(i=>i.Prefab.GetComponent<LogicWireBlock>()!=null),Is.EqualTo(1));
-        Assert.That(Catalog.Items.Count(i=>i.Prefab.GetComponent<LogicClockSource>()!=null),Is.EqualTo(1));
-        Assert.That(Catalog.Items.Count(i=>i.Prefab.GetComponent<StateViewerBlock>()!=null),Is.EqualTo(1));
-        Assert.That(Catalog.Items.Count(i=>i.Prefab.name=="Block"),Is.EqualTo(1));
+        Assert.That(blocks.Count(i=>i.Prefab.GetComponent<LogicWireBlock>()!=null),Is.EqualTo(1));
+        Assert.That(blocks.Count(i=>i.Prefab.GetComponent<LogicClockSource>()!=null),Is.EqualTo(1));
+        Assert.That(blocks.Count(i=>i.Prefab.GetComponent<StateViewerBlock>()!=null),Is.EqualTo(1));
+        Assert.That(blocks.Count(i=>i.Prefab.name=="Block"),Is.EqualTo(1));
         Assert.That(Catalog.Items.Count(i=>i.Id=="constant_signal"),Is.EqualTo(1));
         var label = Catalog.Items.Single(i=>i.Id=="signal_label");
         Assert.That(label.DisplayName,Is.EqualTo("Signal Label"));

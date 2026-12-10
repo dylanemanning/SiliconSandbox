@@ -131,6 +131,10 @@ public partial class Player : MonoBehaviour
             return;
         }
 
+        bool flightToggled = HandleFlightToggle(
+            KeybindSettings.WasPressedThisFrame(KeybindSettings.Jump),
+            Time.unscaledTime);
+
         if (KeybindSettings.WasPressedThisFrame(KeybindSettings.SignalVisibility))
         {
             bool visible = SignalLabelBlock.ToggleVisibility();
@@ -146,20 +150,6 @@ public partial class Player : MonoBehaviour
         CheckJump(flightToggled);
         CheckTargetBlock();
         if (!cancelled && TryInteractSignalLabel()) return;
-
-        if (KeybindSettings.WasPressedThisFrame(KeybindSettings.Jump))
-        {
-            if (waitingForSecondSpacePress && Time.time - lastSpacePressTime <= doublePressTime)
-            {
-                ToggleFlight();
-                waitingForSecondSpacePress = false;
-            }
-            else
-            {
-                lastSpacePressTime = Time.time;
-                waitingForSecondSpacePress = true;
-            }
-        }
 
         bool packagingWandSelected = hotbar != null && hotbar.IsPackagingWandSelected;
         packagingWandController.HandleTool(packagingWandSelected, targetBlock, targetRaycastHit);

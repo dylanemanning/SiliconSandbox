@@ -229,8 +229,26 @@ public class ControlsKeybindsMenu : MonoBehaviour
         AddListener(sprintButton, () => BeginRebinding(BindingType.Sprint));
         AddListener(signalVisibilityButton, () => BeginRebinding(BindingType.SignalVisibility));
         SetLabel(restoreDefaultsButton, "Restore defaults");
+        SetSettingsActionButtonSize(restoreDefaultsButton);
+        SetSettingsActionButtonSize(exitButton);
         AddListener(restoreDefaultsButton, RestoreDefaults);
         AddListener(exitButton, ExitControls);
+    }
+
+    private static void SetSettingsActionButtonSize(Button button)
+    {
+        if (button == null) return;
+
+        LayoutElement layout = button.GetComponent<LayoutElement>();
+        if (layout == null) layout = button.gameObject.AddComponent<LayoutElement>();
+        layout.preferredWidth = 300f;
+        layout.preferredHeight = 50f;
+
+        RectTransform buttonRect = button.GetComponent<RectTransform>();
+        buttonRect.sizeDelta = new Vector2(300f, 50f);
+
+        TMP_Text buttonText = button.GetComponentInChildren<TMP_Text>(true);
+        if (buttonText != null) buttonText.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private Button CreateInteractRow()

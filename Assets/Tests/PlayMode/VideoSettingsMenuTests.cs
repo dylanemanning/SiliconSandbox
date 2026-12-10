@@ -132,13 +132,23 @@ public class VideoSettingsMenuTests
         Assert.AreEqual(1, PlayerPrefs.GetInt(ShadowsKey));
         Assert.IsTrue(Camera.main.GetUniversalAdditionalCameraData().renderShadows);
 
-        Button saveButton = settings.transform.Find(
-            "VideoSettingsActions/SaveButton").GetComponent<Button>();
+        Button restoreDefaultsButton = settings.transform.Find(
+            "VideoSettingsActions/RestoreDefaultsButton").GetComponent<Button>();
         Button exitButton = settings.transform.Find(
             "VideoSettingsActions/ExitButton").GetComponent<Button>();
-        Assert.AreEqual("Save", saveButton.GetComponentInChildren<TMP_Text>(true).text);
+        Assert.AreEqual("Restore defaults", restoreDefaultsButton.GetComponentInChildren<TMP_Text>(true).text);
         Assert.AreEqual("Exit", exitButton.GetComponentInChildren<TMP_Text>(true).text);
-        saveButton.onClick.Invoke();
+        restoreDefaultsButton.onClick.Invoke();
+        Assert.AreEqual(1f, PlayerPrefs.GetFloat(BrightnessKey, 1f));
+        Assert.AreEqual(1f, PlayerPrefs.GetFloat(ContrastKey, 1f));
+        Assert.AreEqual(0, PlayerPrefs.GetInt(FullscreenKey));
+        Assert.AreEqual(1, PlayerPrefs.GetInt(ShadowsKey, 1));
+        Assert.AreEqual(60f, PlayerPrefs.GetFloat(FieldOfViewKey, 60f));
+        Assert.AreEqual(1f, brightness.value);
+        Assert.AreEqual(1f, contrast.value);
+        Assert.AreEqual(0, displayMode.value);
+        Assert.IsTrue(shadows.isOn);
+        Assert.AreEqual(60f, fieldOfView.value);
         Assert.IsTrue(menu.settingsPanel.activeSelf);
         exitButton.onClick.Invoke();
         Assert.IsFalse(menu.settingsPanel.activeSelf);
