@@ -76,6 +76,7 @@ public class PauseManager : MonoBehaviour
     {
         if (InventoryGrid.ClosedThisFrame || Player.ConsumeWireCancelThisFrame() || PackagingWandController.IsConfirmationOpen ||
             PackagingWandController.ClosedThisFrame) return;
+        if (Player.IsTypingSignalLabel) return;
         if (KeybindSettings.WasPressedThisFrame(KeybindSettings.Pause))
         {
             TogglePause();

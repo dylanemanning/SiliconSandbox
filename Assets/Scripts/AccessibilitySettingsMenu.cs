@@ -32,6 +32,54 @@ public class AccessibilitySettingsMenu : MonoBehaviour
         AccessibilitySettings.ApplySettings();
     }
 
+    public static void ResetToDefaults()
+    {
+        PlayerPrefs.DeleteKey(AccessibilitySettings.ColorblindModeKey);
+        PlayerPrefs.DeleteKey(AccessibilitySettings.MouseSensitivityKey);
+        PlayerPrefs.DeleteKey(AccessibilitySettings.FontSizeKey);
+        PlayerPrefs.DeleteKey(AccessibilitySettings.DyslexiaFriendlyTypefaceKey);
+        PlayerPrefs.Save();
+        AccessibilitySettings.ApplySettings();
+    }
+
+    private void RestoreDefaults()
+    {
+        ResetToDefaults();
+        RefreshControls();
+    }
+
+    private void RefreshControls()
+    {
+        Toggle colorblindMode = transform.Find(
+            "AccessibilitySettingsControls/Colorblind ModeRow/Colorblind ModeControl/colorblindModeToggle")
+            .GetComponent<Toggle>();
+        Slider mouseSensitivity = transform.Find(
+            "AccessibilitySettingsControls/Mouse SensitivityRow/Mouse SensitivityControl/mouseSensitivitySlider")
+            .GetComponent<Slider>();
+        TMP_Dropdown fontSize = transform.Find(
+            "AccessibilitySettingsControls/Font SizeRow/Font SizeControl/fontSizeDropdown")
+            .GetComponent<TMP_Dropdown>();
+        Toggle dyslexiaTypeface = transform.Find(
+            "AccessibilitySettingsControls/Dyslexia Friendly TypefaceRow/Dyslexia Friendly TypefaceControl/dyslexiaTypefaceToggle")
+            .GetComponent<Toggle>();
+
+        colorblindMode.SetIsOnWithoutNotify(
+            PlayerPrefs.GetInt(AccessibilitySettings.ColorblindModeKey, 0) != 0);
+        mouseSensitivity.SetValueWithoutNotify(
+            PlayerPrefs.GetFloat(AccessibilitySettings.MouseSensitivityKey, DefaultMouseSensitivity));
+        fontSize.SetValueWithoutNotify(Mathf.Clamp(PlayerPrefs.GetInt(AccessibilitySettings.FontSizeKey, 1), 0, 2));
+        fontSize.RefreshShownValue();
+        dyslexiaTypeface.SetIsOnWithoutNotify(
+            PlayerPrefs.GetInt(AccessibilitySettings.DyslexiaFriendlyTypefaceKey, 0) != 0);
+
+        transform.Find("AccessibilitySettingsControls/Colorblind ModeRow/Colorblind ModeValue")
+            .GetComponent<TMP_Text>().text = colorblindMode.isOn ? "On" : "Off";
+        transform.Find("AccessibilitySettingsControls/Mouse SensitivityRow/Mouse SensitivityValue")
+            .GetComponent<TMP_Text>().text = Mathf.RoundToInt(mouseSensitivity.value * 100f) + "%";
+        transform.Find("AccessibilitySettingsControls/Dyslexia Friendly TypefaceRow/Dyslexia Friendly TypefaceValue")
+            .GetComponent<TMP_Text>().text = dyslexiaTypeface.isOn ? "On" : "Off";
+    }
+
     private void BuildControls()
     {
         RectTransform controls = CreateRectTransform("AccessibilitySettingsControls", transform);
@@ -155,7 +203,7 @@ public class AccessibilitySettingsMenu : MonoBehaviour
         actions.anchoredPosition = Vector2.zero;
         actions.sizeDelta = new Vector2(1612f, 972f);
 
-        CreateActionButton(actions, "SaveButton", "Save", SaveSettings, new Vector2(0.28f, 0.03f));
+        CreateActionButton(actions, "RestoreDefaultsButton", "Restore defaults", RestoreDefaults, new Vector2(0.28f, 0.03f));
         CreateActionButton(actions, "ExitButton", "Exit", ExitSettings, new Vector2(0.72f, 0.03f));
     }
 
@@ -168,18 +216,19 @@ public class AccessibilitySettingsMenu : MonoBehaviour
     {
         Button button = CreateButton(buttonName, parent, action);
         LayoutElement buttonLayout = button.gameObject.AddComponent<LayoutElement>();
-        buttonLayout.preferredWidth = 190f;
-        buttonLayout.preferredHeight = 42f;
+        buttonLayout.preferredWidth = 300f;
+        buttonLayout.preferredHeight = 50f;
         RectTransform buttonRect = button.GetComponent<RectTransform>();
         buttonRect.anchorMin = anchor;
         buttonRect.anchorMax = anchor;
         buttonRect.pivot = new Vector2(0.5f, 0.5f);
         buttonRect.anchoredPosition = Vector2.zero;
-        buttonRect.sizeDelta = new Vector2(190f, 42f);
+        buttonRect.sizeDelta = new Vector2(300f, 50f);
 
         TMP_Text buttonText = CreateText("Text", button.transform, TextAlignmentOptions.Center);
         Stretch(buttonText.rectTransform);
         buttonText.text = label;
+        buttonText.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private void ExitSettings()
@@ -385,8 +434,4 @@ public class AccessibilitySettingsMenu : MonoBehaviour
         rect.offsetMax = Vector2.zero;
     }
 
-    private static void SaveSettings()
-    {
-        PlayerPrefs.Save();
-    }
 }

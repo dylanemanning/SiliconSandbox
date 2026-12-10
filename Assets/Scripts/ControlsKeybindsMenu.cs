@@ -22,7 +22,8 @@ public class ControlsKeybindsMenu : MonoBehaviour
         Interact,
         Sprint,
         InventorySelect,
-        InventoryQuickSelect
+        InventoryQuickSelect,
+        SignalVisibility
     }
 
     private Button moveForwardButton;
@@ -41,7 +42,8 @@ public class ControlsKeybindsMenu : MonoBehaviour
     private Button sprintButton;
     private Button inventorySelectButton;
     private Button inventoryQuickSelectButton;
-    private Button saveButton;
+    private Button signalVisibilityButton;
+    private Button restoreDefaultsButton;
     private Button exitButton;
     private MenuTraversal menuTraversal;
     private BindingType? rebinding;
@@ -153,6 +155,10 @@ public class ControlsKeybindsMenu : MonoBehaviour
                 if (KeybindSettings.TrySetInteractBinding(new WireMouseChord { Key = key }, out string interactError)) FinishRebinding();
                 else ShowBindingFeedback(interactError);
                 break;
+            case BindingType.SignalVisibility:
+                KeybindSettings.SetKey("Keybind.SignalVisibility", key);
+                FinishRebinding();
+                break;
             case BindingType.FlyDown:
                 KeybindSettings.SetKey("Keybind.FlyDown", key);
                 FinishRebinding();
@@ -184,12 +190,13 @@ public class ControlsKeybindsMenu : MonoBehaviour
         if (sprintButton == null) sprintButton = CreateKeyRow("SprintRow", "Sprint", "SprintButton");
         manualWireButton = AddWireRow("ManualWireRow", "Manual wire (click or drag)", "ManualWireButton");
         deleteWireRunButton = AddWireRow("DeleteWireRunRow", "Delete wire run", "DeleteWireRunButton");
+        signalVisibilityButton = AddWireRow("SignalVisibilityRow", "Toggle signal visibility", "SignalVisibilityButton");
         inventorySelectButton = AddWireRow("InventorySelectRow", "Inventory select (double-click / drag)", "InventorySelectButton");
         inventoryQuickSelectButton = AddWireRow("InventoryQuickSelectRow", "Inventory quick select", "InventoryQuickSelectButton");
         Button resetWireButton = AddWireRow("ResetWireBindingsRow", "Wire and inventory controls", "ResetWireBindingsButton");
         foreach (Button bindingButton in new[] { moveForwardButton, moveBackwardButton, moveLeftButton,
             moveRightButton, placeButton, breakButton, pauseButton, jumpButton, downButton, interactButton,
-            sprintButton, manualWireButton, deleteWireRunButton, resetWireButton })
+            sprintButton, manualWireButton, deleteWireRunButton, signalVisibilityButton, resetWireButton })
             FitRowCaption(bindingButton);
         SetRowCaption(downButton, "Flight (double-tap Jump to toggle)");
         SetLabel(resetWireButton, "Restore defaults");
@@ -205,7 +212,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
         AddListener(deleteWireRunButton, () => BeginRebinding(BindingType.DeleteWireRun));
         CompactRows();
         CreateBindingFeedback();
-        saveButton = FindButton("SaveButton");
+        restoreDefaultsButton = FindButton("RestoreDefaultsButton");
         exitButton = FindButton("ExitButton");
         menuTraversal = FindFirstObjectByType<MenuTraversal>();
 
@@ -220,8 +227,28 @@ public class ControlsKeybindsMenu : MonoBehaviour
         AddListener(downButton, () => BeginRebinding(BindingType.FlyDown));
         AddListener(interactButton, () => BeginRebinding(BindingType.Interact));
         AddListener(sprintButton, () => BeginRebinding(BindingType.Sprint));
-        AddListener(saveButton, SaveBindings);
+        AddListener(signalVisibilityButton, () => BeginRebinding(BindingType.SignalVisibility));
+        SetLabel(restoreDefaultsButton, "Restore defaults");
+        SetSettingsActionButtonSize(restoreDefaultsButton);
+        SetSettingsActionButtonSize(exitButton);
+        AddListener(restoreDefaultsButton, RestoreDefaults);
         AddListener(exitButton, ExitControls);
+    }
+
+    private static void SetSettingsActionButtonSize(Button button)
+    {
+        if (button == null) return;
+
+        LayoutElement layout = button.GetComponent<LayoutElement>();
+        if (layout == null) layout = button.gameObject.AddComponent<LayoutElement>();
+        layout.preferredWidth = 300f;
+        layout.preferredHeight = 50f;
+
+        RectTransform buttonRect = button.GetComponent<RectTransform>();
+        buttonRect.sizeDelta = new Vector2(300f, 50f);
+
+        TMP_Text buttonText = button.GetComponentInChildren<TMP_Text>(true);
+        if (buttonText != null) buttonText.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private Button CreateInteractRow()
@@ -292,9 +319,10 @@ public class ControlsKeybindsMenu : MonoBehaviour
         return null;
     }
 
-    private void SaveBindings()
+    private void RestoreDefaults()
     {
-        KeybindSettings.Save();
+        KeybindSettings.ResetAllBindings();
+        FinishRebinding();
     }
 
     private void ExitControls()
@@ -341,6 +369,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
         SetLabel(downButton, FormatKey(KeybindSettings.FlyDown));
         SetLabel(interactButton, KeybindSettings.InteractBinding.ToString());
         SetLabel(sprintButton, FormatKey(KeybindSettings.Sprint));
+        SetLabel(signalVisibilityButton, FormatKey(KeybindSettings.SignalVisibility));
         SetLabel(manualWireButton, KeybindSettings.ManualWireBinding.ToString());
         SetLabel(deleteWireRunButton, KeybindSettings.DeleteWireRunBinding.ToString());
         SetLabel(inventorySelectButton, KeybindSettings.InventorySelectBinding.ToString());

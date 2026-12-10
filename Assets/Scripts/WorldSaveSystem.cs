@@ -9,6 +9,7 @@ using UnityEngine.SceneManagement;
 public class WorldSaveSystem : MonoBehaviour
 {
     public const int CurrentSaveVersion = 4;
+    private const int ExplicitWireTopologySaveVersion = 3;
     public const string TutorialWorldName = "tutorial";
 
     [Serializable]
@@ -26,6 +27,10 @@ public class WorldSaveSystem : MonoBehaviour
         public int sourceState;
         /// <summary>Set for a placed package: its definition's id.</summary>
         public string packageId;
+        public string signalLabelText;
+        public bool hasSignalLabelAttachment;
+        public Vector3Int signalLabelAttachmentCell;
+        public Vector3Int signalLabelAttachmentFace;
     }
 
     // Read-only compatibility fields for save versions that stored wire joins.
@@ -461,6 +466,7 @@ public class WorldSaveSystem : MonoBehaviour
         LogicWireBlock wire = block.GetComponent<LogicWireBlock>();
         LogicSignalSource source = block.GetComponent<LogicSignalSource>();
         PackageBlock package = block.GetComponent<PackageBlock>();
+        SignalLabelBlock label = block.GetComponent<SignalLabelBlock>();
         return new SavedBlock
         {
             prefabName = package != null ? "Package" : GetPrefabName(block.gameObject),
@@ -473,7 +479,11 @@ public class WorldSaveSystem : MonoBehaviour
             hasWireEndpointMask = wire != null,
             wireEndpointMask = wire != null ? wire.EndpointMask : 0,
             hasSourceState = source != null,
-            sourceState = source != null ? source.SignalState : 0
+            sourceState = source != null ? source.SignalState : 0,
+            signalLabelText = label != null ? label.LabelText : null,
+            hasSignalLabelAttachment = label != null && label.HasAttachment,
+            signalLabelAttachmentCell = label != null ? label.AttachmentCell : default,
+            signalLabelAttachmentFace = label != null ? label.AttachmentFace : default
         };
     }
 
@@ -729,6 +739,16 @@ public class WorldSaveSystem : MonoBehaviour
 
             LogicWireBlock savedWire = block.GetComponent<LogicWireBlock>();
             if (savedWire != null) restoredWires.Add(savedWire, savedBlock);
+
+            SignalLabelBlock savedLabel = block.GetComponent<SignalLabelBlock>();
+            if (savedLabel != null)
+            {
+                savedLabel.RestoreState(
+                    savedBlock.signalLabelText,
+                    savedBlock.hasSignalLabelAttachment,
+                    savedBlock.signalLabelAttachmentCell,
+                    savedBlock.signalLabelAttachmentFace);
+            }
         }
 
         RestoreWireTopology(restoredWires, save.version);
@@ -852,7 +872,7 @@ public class WorldSaveSystem : MonoBehaviour
             RestoreLegacyZeroMaskVisuals(restoredWires.Keys);
             return;
         }
-        if (version >= 3) return;
+        if (version >= ExplicitWireTopologySaveVersion) return;
 
         // Version 2 rendered EndpointMask | ConnectionMask. Only reciprocal
         // stored wire joins contributed extra visible arms; a unilateral stale
