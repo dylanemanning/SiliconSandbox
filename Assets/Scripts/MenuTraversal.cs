@@ -65,6 +65,32 @@ public class MenuTraversal : MonoBehaviour
 
         string loadError = WorldSaveSystem.ConsumePendingLoadError();
         if (!string.IsNullOrWhiteSpace(loadError)) ShowWorldNameError(loadError);
+
+        // The pause menu's Backups button comes back here with the world to show.
+        string backupsWorld = WorldBackupsPanel.ConsumePendingWorldName();
+        if (!string.IsNullOrWhiteSpace(backupsWorld))
+        {
+            openLoad();
+            OpenBackups(backupsWorld);
+        }
+    }
+
+    // Shows the Backups panel (WorldBackupsPanel) for one saved world.
+    public void OpenBackups(string worldName)
+    {
+        if (string.IsNullOrWhiteSpace(worldName) || LoadPanel == null) return;
+        CloseDeleteConfirmation();
+        WorldBackupsPanel.Show(
+            LoadPanel.transform,
+            worldName,
+            savedWorldButtonPrefab,
+            worldNameInput,
+            menuStyler,
+            () =>
+            {
+                PopulateSavedWorlds();
+                if (menuStyler != null) menuStyler.Apply();
+            });
     }
 
     private void EnsureStyler()
@@ -226,6 +252,20 @@ public class MenuTraversal : MonoBehaviour
             TMP_Text label = loadButton.GetComponentInChildren<TMP_Text>(true);
             if (label != null) label.text = worldName;
             loadButton.onClick.AddListener(() => loadWorld(worldName));
+
+            Button backupsButton = Instantiate(savedWorldButtonPrefab, row.transform);
+            backupsButton.name = "BackupsWorldButton";
+            LayoutElement backupsLayout = backupsButton.GetComponent<LayoutElement>();
+            if (backupsLayout == null) backupsLayout = backupsButton.gameObject.AddComponent<LayoutElement>();
+            backupsLayout.minHeight = rowHeight;
+            backupsLayout.minWidth = 150f;
+            backupsLayout.preferredWidth = 150f;
+            backupsLayout.flexibleWidth = 0f;
+            backupsLayout.preferredHeight = rowHeight;
+            backupsLayout.flexibleHeight = 0f;
+            TMP_Text backupsLabel = backupsButton.GetComponentInChildren<TMP_Text>(true);
+            if (backupsLabel != null) backupsLabel.text = "Backups";
+            backupsButton.onClick.AddListener(() => OpenBackups(worldName));
 
             Button copyButton = Instantiate(savedWorldButtonPrefab, row.transform);
             copyButton.name = "CopyWorldButton";
@@ -512,7 +552,10 @@ public class MenuTraversal : MonoBehaviour
         {
             TMP_Text message = Instantiate(textTemplate.gameObject, dialog.transform).GetComponent<TMP_Text>();
             message.gameObject.name = "ConfirmationMessage";
-            message.text = $"Delete '{worldName}'?\nThis save cannot be restored.";
+            int backupCount = WorldBackups.Count(worldName);
+            message.text = backupCount == 0
+                ? $"Delete '{worldName}'?\nThis save cannot be restored."
+                : $"Delete '{worldName}' and its {backupCount} backup{(backupCount == 1 ? "" : "s")}?\nThis cannot be undone.";
             message.alignment = TextAlignmentOptions.Center;
             message.verticalAlignment = VerticalAlignmentOptions.Middle;
             message.textWrappingMode = TextWrappingModes.Normal;
@@ -694,6 +737,7 @@ public class MenuTraversal : MonoBehaviour
     public void closeLoad()
     {
         CloseDeleteConfirmation();
+        if (WorldBackupsPanel.Current != null) WorldBackupsPanel.Current.Close();
         LoadPanel.SetActive(false);
         mainMenuPanel.SetActive(true);
         if (menuStyler != null)
