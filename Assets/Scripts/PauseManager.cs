@@ -501,8 +501,9 @@ public class PauseManager : MonoBehaviour
 
     // Pause panel, top down: the title (MainMenuStyler places it), the world
     // name right under it, then the button column hanging below that. The pause
-    // canvas scales with screen size, but on short screens the column can still
-    // reach the hotbar; it is scaled down until its last button clears the hotbar.
+    // canvas uses constant pixel size, so in a small window the column can reach
+    // the hotbar at the bottom of the screen; it is then scaled down until its
+    // last button clears the hotbar.
     private const float WorldNameHeight = 44f;
     private const float ButtonsGap = 16f;
     private const float HotbarClearance = 16f;
@@ -533,24 +534,11 @@ public class PauseManager : MonoBehaviour
         Canvas.ForceUpdateCanvases();
         LayoutRebuilder.ForceRebuildLayoutImmediate(buttons);
 
-        // The layout group can extend past its container's placeholder rect.
-        // Measure the actual rows/buttons so the fit check matches visible UI.
+        // Overlay canvas: world corners are screen pixels (y up from the bottom).
         var corners = new Vector3[4];
         buttons.GetWorldCorners(corners);
         float top = corners[1].y;
-        float bottom = float.PositiveInfinity;
-        for (int i = 0; i < buttons.childCount; i++)
-        {
-            Transform child = buttons.GetChild(i);
-            if (!child.gameObject.activeInHierarchy || !(child is RectTransform childRect)) continue;
-
-            childRect.GetWorldCorners(corners);
-            for (int corner = 0; corner < corners.Length; corner++)
-            {
-                bottom = Mathf.Min(bottom, corners[corner].y);
-            }
-        }
-
+        float bottom = corners[0].y;
         float floor = HotbarTopOnScreen() + HotbarClearance;
         if (bottom < floor && top > floor && top > bottom)
         {
