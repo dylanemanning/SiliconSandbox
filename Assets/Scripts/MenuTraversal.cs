@@ -259,7 +259,7 @@ public class MenuTraversal : MonoBehaviour
             if (backupsLayout == null) backupsLayout = backupsButton.gameObject.AddComponent<LayoutElement>();
             backupsLayout.minHeight = rowHeight;
             backupsLayout.minWidth = 150f;
-            backupsLayout.preferredWidth = 150f;
+            backupsLayout.preferredWidth = 250f;
             backupsLayout.flexibleWidth = 0f;
             backupsLayout.preferredHeight = rowHeight;
             backupsLayout.flexibleHeight = 0f;
@@ -681,7 +681,7 @@ public class MenuTraversal : MonoBehaviour
         loadViewport.anchorMax = new Vector2(0.5f, 0.5f);
         loadViewport.pivot = new Vector2(0.5f, 0.5f);
         loadViewport.anchoredPosition = new Vector2(0f, 70f);
-        loadViewport.sizeDelta = new Vector2(640f, 340f);
+        loadViewport.sizeDelta = new Vector2(1000f, 340f);
 
         Image viewportImage = viewportObject.GetComponent<Image>();
         viewportImage.color = Color.clear;
