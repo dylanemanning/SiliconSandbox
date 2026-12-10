@@ -288,7 +288,7 @@ public static class WorldBackups
         try
         {
             Directory.CreateDirectory(WorldsRoot);
-            if (renamedContents == null) File.Copy(backupPath, savePath, true);
+            if (renamedContents == null) CopySafely(backupPath, savePath);
             else WriteAllTextSafely(savePath, renamedContents, overwrite: true);
         }
         catch (Exception exception)
@@ -373,9 +373,10 @@ public static class WorldBackups
             WriteAllTextSafely(GetSavePath(newWorldName), contents, overwrite: false);
 
             // A leftover folder from a deleted world of the same name must not
-            // show up as this world's history.
+            // show up as this world's history. Move it aside rather than delete
+            // it, in case it still holds real backups.
             string newFolder = GetBackupFolder(newWorldName);
-            if (Directory.Exists(newFolder)) Directory.Delete(newFolder, true);
+            if (Directory.Exists(newFolder)) MoveAside(newFolder);
             Directory.CreateDirectory(newFolder);
 
             var record = new BranchRecord
@@ -461,10 +462,22 @@ public static class WorldBackups
                 return BackupResult.Ok();
             }
 
+            var leftBehind = new List<string>();
             foreach (string path in Directory.GetFiles(from))
             {
                 string target = Path.Combine(to, Path.GetFileName(path));
                 if (!File.Exists(target)) File.Move(path, target);
+                else if (FilesEqual(path, target)) File.Delete(path); // the same file is already there
+                else leftBehind.Add(Path.GetFileName(path));
+            }
+
+            if (leftBehind.Count > 0)
+            {
+                string message = $"{leftBehind.Count} backup file(s) of '{oldWorldName}' were not moved, because " +
+                    $"'{newWorldName}' already has different files with the same names ({string.Join(", ", leftBehind)}). " +
+                    $"They are still in '{from}'.";
+                Debug.LogWarning(message);
+                return BackupResult.Fail(message);
             }
 
             if (Directory.GetFileSystemEntries(from).Length == 0) Directory.Delete(from);
@@ -534,17 +547,54 @@ public static class WorldBackups
     private static void WriteAllTextSafely(string path, string contents, bool overwrite)
     {
         if (!overwrite && File.Exists(path)) throw new IOException($"'{Path.GetFileName(path)}' already exists.");
-        string temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        string temporaryPath = TemporaryPathFor(path);
         try
         {
             File.WriteAllText(temporaryPath, contents);
-            if (File.Exists(path)) File.Copy(temporaryPath, path, true);
-            else File.Move(temporaryPath, path);
+            MoveIntoPlace(temporaryPath, path);
         }
         finally
         {
             if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
         }
+    }
+
+    // Copies a file over another the same safe way: copy next to the target first,
+    // then swap it in.
+    private static void CopySafely(string sourcePath, string path)
+    {
+        string temporaryPath = TemporaryPathFor(path);
+        try
+        {
+            File.Copy(sourcePath, temporaryPath, false);
+            MoveIntoPlace(temporaryPath, path);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+        }
+    }
+
+    private static string TemporaryPathFor(string path) => path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+
+    // File.Replace swaps the finished file in as one step (atomic on NTFS and
+    // APFS), so a crash leaves either the old save or the new one, never half of one.
+    private static void MoveIntoPlace(string temporaryPath, string path)
+    {
+        if (File.Exists(path)) File.Replace(temporaryPath, path, null);
+        else File.Move(temporaryPath, path);
+    }
+
+    // Renames a folder out of the way instead of deleting it, and logs where it went.
+    // The new name is longer than any world name can be, so it never clashes with one.
+    private static string MoveAside(string folder)
+    {
+        string aside = folder + ".leftover-" + UtcNow().ToString(TimestampFormat, CultureInfo.InvariantCulture);
+        string candidate = aside;
+        for (int number = 2; Directory.Exists(candidate); number++) candidate = aside + "-" + number;
+        Directory.Move(folder, candidate);
+        Debug.LogWarning($"Moved the leftover backups folder '{folder}' to '{candidate}' so it isn't shown as a new world's history.");
+        return candidate;
     }
 
     private static bool SavedWorldNameExists(string name)
@@ -744,7 +794,7 @@ public static class WorldBackups
     private static void PruneOpenBackups(string worldName)
     {
         int openSeen = 0;
-        foreach (BackupInfo backup in List(worldName))
+        foreach (BackupInfo backup in List(worldName, readContents: false))
         {
             if (backup.Kind != BackupKind.Open) continue;
             if (++openSeen <= MaxOpenBackups) continue;

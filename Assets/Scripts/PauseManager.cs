@@ -207,7 +207,11 @@ public class PauseManager : MonoBehaviour
                 if (candidate.onClick.GetPersistentMethodName(index) == nameof(ReturnToMainMenu)) template = candidate;
             }
         }
-        if (template == null) return;
+        if (template == null)
+        {
+            Debug.LogWarning("PauseManager: no Return to Main Menu button was found to copy, so the Backups button was not added.");
+            return;
+        }
 
         Button backups = Instantiate(template, template.transform.parent);
         backups.name = "BackupsButton";

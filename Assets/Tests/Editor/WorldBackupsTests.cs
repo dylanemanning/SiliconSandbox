@@ -572,6 +572,11 @@ public class WorldBackupsTests
 
         Assert.IsEmpty(WorldBackups.List(BranchWorld));
         Assert.AreEqual(World, WorldBackups.GetBranchInfo(BranchWorld).SourceWorld);
+
+        // The old folder is moved aside, not deleted, so its backup still exists.
+        string[] aside = Directory.GetDirectories(Path.Combine(root, "Backups"), WorldBackups.SanitizeFileName(BranchWorld) + ".leftover-*");
+        Assert.AreEqual(1, aside.Length, "The leftover folder is kept under a new name.");
+        Assert.AreEqual(1, Directory.GetFiles(aside[0], "*.json").Length);
     }
 
     [TestCase("", TestName = "Branch_RejectsName_Empty")]
@@ -776,6 +781,68 @@ public class WorldBackupsTests
         Assert.IsTrue(result.Success, result.Error);
         Assert.AreEqual(SaveJson(2, worldName: RenamedWorld), ReadSave(RenamedWorld));
         Assert.IsFalse(File.Exists(WorldBackups.GetSavePath(World)), "Restoring must not recreate the old name.");
+    }
+
+    [Test]
+    public void MoveAll_IntoANameThatAlreadyHasBackups_MovesThemAll()
+    {
+        WriteSave(SaveJson(1));
+        CreateBackup();
+        WriteSave(SaveJson(2, worldName: RenamedWorld), RenamedWorld);
+        Assert.IsTrue(WorldBackups.Create(RenamedWorld).Success);
+
+        BackupResult result = WorldBackups.MoveAll(World, RenamedWorld);
+
+        Assert.IsTrue(result.Success, result.Error);
+        Assert.AreEqual(2, WorldBackups.List(RenamedWorld).Count);
+        Assert.IsFalse(Directory.Exists(WorldBackups.GetBackupFolder(World)));
+    }
+
+    [Test]
+    public void MoveAll_AClashWithADifferentFile_FailsAndKeepsBothFiles()
+    {
+        WriteSave(SaveJson(1));
+        BackupInfo backup = CreateBackup();
+        string clash = Path.Combine(WorldBackups.GetBackupFolder(RenamedWorld), backup.Id + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(clash));
+        File.WriteAllText(clash, SaveJson(5, worldName: RenamedWorld));
+
+        BackupResult result = WorldBackups.MoveAll(World, RenamedWorld);
+
+        Assert.IsFalse(result.Success, "A backup left behind must be reported, not silently dropped.");
+        StringAssert.Contains(backup.Id, result.Error);
+        Assert.IsTrue(File.Exists(backup.FilePath), "The old backup is left where it was.");
+        Assert.AreEqual(SaveJson(5, worldName: RenamedWorld), File.ReadAllText(clash), "The existing file is untouched.");
+    }
+
+    [Test]
+    public void MoveAll_AClashWithTheSameFile_KeepsOneCopy()
+    {
+        WriteSave(SaveJson(1));
+        BackupInfo backup = CreateBackup();
+        string copy = Path.Combine(WorldBackups.GetBackupFolder(RenamedWorld), backup.Id + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(copy));
+        File.Copy(backup.FilePath, copy);
+
+        BackupResult result = WorldBackups.MoveAll(World, RenamedWorld);
+
+        Assert.IsTrue(result.Success, result.Error);
+        Assert.AreEqual(1, WorldBackups.List(RenamedWorld).Count);
+        Assert.IsFalse(Directory.Exists(WorldBackups.GetBackupFolder(World)));
+    }
+
+    [Test]
+    public void RestoreOverAnExistingSave_ReplacesItAndLeavesNoTemporaryFiles()
+    {
+        WriteSave(SaveJson(2));
+        BackupInfo backup = CreateBackup();
+        WriteSave(SaveJson(7));
+
+        BackupResult result = WorldBackups.Restore(World, backup.Id);
+
+        Assert.IsTrue(result.Success, result.Error);
+        Assert.AreEqual(SaveJson(2), ReadSave());
+        Assert.IsEmpty(Directory.GetFiles(root, "*.tmp", SearchOption.AllDirectories));
     }
 
     [Test]
