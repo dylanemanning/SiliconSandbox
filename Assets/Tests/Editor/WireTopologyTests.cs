@@ -392,6 +392,23 @@ public class WireTopologyTests
         Assert.That(first.ConnectsTo(second, second.GridPosition), Is.False);
     }
 
+    [Test]
+    public void VersionThreeGeometryDoesNotReapplyLegacyJoinMigration()
+    {
+        var first = Wire(Vector3Int.zero, Bit(Vector3Int.right));
+        var second = Wire(Vector3Int.right, Bit(Vector3Int.forward));
+
+        Restore(new Dictionary<LogicWireBlock, WorldSaveSystem.LegacySavedBlock>
+        {
+            [first] = Saved(Bit(Vector3Int.right)),
+            [second] = Saved(Bit(Vector3Int.forward))
+        }, 3);
+
+        Assert.That(first.EndpointMask, Is.EqualTo(Bit(Vector3Int.right)));
+        Assert.That(second.EndpointMask, Is.EqualTo(Bit(Vector3Int.forward)));
+        Assert.That(first.ConnectsTo(second, second.GridPosition), Is.False);
+    }
+
     private static WorldSaveSystem.LegacySavedBlock Saved(int endpointMask, int? legacyJoinMask = null)
         => new WorldSaveSystem.LegacySavedBlock
         {

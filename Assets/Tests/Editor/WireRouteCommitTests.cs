@@ -312,6 +312,22 @@ public class WireRouteCommitTests
         return snapshot;
     }
 
+    private void AssertPinRouteCommits(Vector3Int origin, bool sourceFirst)
+    {
+        LogicSignalSource source = Source(origin, 90);
+        Block viewerBlock = Surface(origin + Vector3Int.right * 4);
+        StateViewerBlock viewer = viewerBlock.gameObject.AddComponent<StateViewerBlock>();
+        var sourceEndpoint = new WireEndpoint(source, origin, Vector3Int.right, false);
+        var viewerEndpoint = new WireEndpoint(viewer, viewer.GridPosition, Vector3Int.left, true);
+        WireEndpoint start = sourceFirst ? sourceEndpoint : viewerEndpoint;
+        WireEndpoint end = sourceFirst ? viewerEndpoint : sourceEndpoint;
+        WireWorldSnapshot snapshot = Capture(start, end);
+        WireRouteResult result = WireRouteSolver.Find(snapshot.Request);
+
+        Assert.That(result.Status, Is.EqualTo(WireRouteStatus.Success));
+        Assert.That(WireRouteCommit.TryCommit(snapshot, result.Path, prefab, start, end, out var error), Is.True, error);
+    }
+
     private GameObject Own(GameObject value) { owned.Add(value); return value; }
     private Block Surface(Vector3Int cell)
     {

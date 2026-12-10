@@ -2,12 +2,15 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class WorldSaveSystem : MonoBehaviour
 {
     public const int CurrentSaveVersion = 4;
     private const int ExplicitWireTopologySaveVersion = 3;
+    public const string TutorialWorldName = "tutorial";
 
     [Serializable]
     public class SavedBlock
@@ -20,6 +23,8 @@ public class WorldSaveSystem : MonoBehaviour
         public bool isGround;
         public bool hasWireEndpointMask;
         public int wireEndpointMask;
+        public bool hasSourceState;
+        public int sourceState;
         /// <summary>Set for a placed package: its definition's id.</summary>
         public string packageId;
         public string signalLabelText;
@@ -28,8 +33,7 @@ public class WorldSaveSystem : MonoBehaviour
         public Vector3Int signalLabelAttachmentFace;
     }
 
-    // Read-only compatibility fields. New saves serialize SavedBlock instead,
-    // so hidden connection state never survives in the geometry-only format.
+    // Read-only compatibility fields for save versions that stored wire joins.
     [Serializable]
     public class LegacySavedBlock : SavedBlock
     {
@@ -59,6 +63,20 @@ public class WorldSaveSystem : MonoBehaviour
 
     public static WorldSaveSystem Instance { get; private set; }
     public static string PendingWorldName { get; set; }
+    public static string PendingLoadError { get; private set; }
+    private static string pendingImportedWorldName;
+
+    public static string ConsumePendingLoadError()
+    {
+        string error = PendingLoadError;
+        PendingLoadError = null;
+        return error;
+    }
+
+    internal static void MarkImportedWorldPending(string worldName)
+    {
+        pendingImportedWorldName = worldName;
+    }
 
     [Header("Register every placeable prefab, including the floor cube")]
     [SerializeField] private GameObject[] blockPrefabs = Array.Empty<GameObject>();
@@ -191,9 +209,262 @@ public class WorldSaveSystem : MonoBehaviour
         savePending = false;
     }
 
+    public void ExportWorld(string destinationPath)
+    {
+        if (string.IsNullOrWhiteSpace(destinationPath))
+        {
+            throw new ArgumentException("A destination path is required.", nameof(destinationPath));
+        }
+        if (isLoading || saveBlocked)
+        {
+            throw new InvalidOperationException("The world cannot be exported while its save is unavailable.");
+        }
+
+        SaveNow();
+        string sourcePath = GetSavePath(WorldName);
+        if (!File.Exists(sourcePath))
+        {
+            throw new IOException($"The save file for world '{WorldName}' was not created.");
+        }
+
+        File.Copy(sourcePath, destinationPath, true);
+    }
+
+    public static bool TryImportWorld(string sourcePath, string worldName, out string error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+        {
+            error = "The selected world file could not be found.";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(worldName))
+        {
+            error = "Enter a name for the imported world.";
+            return false;
+        }
+        if (!IsValidWorldName(worldName, out error)) return false;
+
+        if (!WorldFileValidator.TryReadFile(sourcePath, out string json, out error) ||
+            !WorldFileValidator.TryValidate(json, out error))
+        {
+            return false;
+        }
+
+        string saveDirectory = Path.Combine(Application.persistentDataPath, "Worlds");
+        string destinationPath = Path.Combine(saveDirectory, SanitizeFileName(worldName) + ".json");
+        if (File.Exists(destinationPath))
+        {
+            error = "World Name Already Exists";
+            return false;
+        }
+
+        string temporaryPath = destinationPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            LoadedWorld save = JsonUtility.FromJson<LoadedWorld>(json);
+            save.worldName = worldName.Trim();
+            Directory.CreateDirectory(saveDirectory);
+            File.WriteAllText(temporaryPath, JsonUtility.ToJson(save, true));
+            File.Move(temporaryPath, destinationPath);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = $"Could not import the selected world: {exception.Message}";
+            Debug.LogError(error);
+            return false;
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError($"Could not remove temporary world import file '{temporaryPath}': {exception.Message}");
+                }
+            }
+        }
+    }
+
+    public static bool TryCopySavedWorld(string sourceWorldName, string copyWorldName, out string error)
+    {
+        error = null;
+        if (!IsValidWorldName(copyWorldName, out error)) return false;
+
+        string directory = Path.Combine(Application.persistentDataPath, "Worlds");
+        string sourcePath = Path.Combine(directory, SanitizeFileName(sourceWorldName) + ".json");
+        string destinationPath = Path.Combine(directory, SanitizeFileName(copyWorldName) + ".json");
+        if (!File.Exists(sourcePath))
+        {
+            error = $"Could not find the saved world '{sourceWorldName}'.";
+            return false;
+        }
+        if (GetSavedWorldNames().Any(name =>
+                string.Equals(name, copyWorldName.Trim(), StringComparison.OrdinalIgnoreCase)) ||
+            File.Exists(destinationPath))
+        {
+            error = "World Name Already Exists";
+            return false;
+        }
+
+        string temporaryPath = destinationPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            LoadedWorld save = JsonUtility.FromJson<LoadedWorld>(File.ReadAllText(sourcePath));
+            if (save == null || save.blocks == null)
+            {
+                error = $"The saved world '{sourceWorldName}' could not be decoded.";
+                return false;
+            }
+
+            save.worldName = copyWorldName.Trim();
+            File.WriteAllText(temporaryPath, JsonUtility.ToJson(save, true));
+            File.Move(temporaryPath, destinationPath);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = $"Could not copy world '{sourceWorldName}': {exception.Message}";
+            Debug.LogError(error);
+            return false;
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError($"Could not remove temporary world copy '{temporaryPath}': {exception.Message}");
+                }
+            }
+        }
+    }
+
+    public bool TryRenameWorld(string newWorldName, out string error)
+    {
+        if (!IsValidWorldName(newWorldName, out error)) return false;
+        if (isLoading || saveBlocked)
+        {
+            error = "The world cannot be renamed while its save is unavailable.";
+            return false;
+        }
+
+        newWorldName = newWorldName.Trim();
+        if (string.Equals(WorldName, newWorldName, StringComparison.Ordinal)) return true;
+
+        string sourcePath = GetSavePath(WorldName);
+        string destinationPath = GetSavePath(newWorldName);
+        bool samePath = string.Equals(sourcePath, destinationPath, StringComparison.OrdinalIgnoreCase);
+        if (GetSavedWorldNames().Any(name =>
+                !string.Equals(name, WorldName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(name, newWorldName, StringComparison.OrdinalIgnoreCase)) ||
+            (File.Exists(destinationPath) && !samePath))
+        {
+            error = "World Name Already Exists";
+            return false;
+        }
+
+        try
+        {
+            SaveNow();
+        }
+        catch (Exception exception)
+        {
+            error = $"Could not save world '{WorldName}' before renaming: {exception.Message}";
+            Debug.LogError(error);
+            return false;
+        }
+
+        if (!File.Exists(sourcePath))
+        {
+            error = $"Could not find the save file for world '{WorldName}'.";
+            return false;
+        }
+
+        string temporaryPath = destinationPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        string backupPath = sourcePath + "." + Guid.NewGuid().ToString("N") + ".rename-backup";
+        bool sourceMoved = false;
+        try
+        {
+            LoadedWorld save = JsonUtility.FromJson<LoadedWorld>(File.ReadAllText(sourcePath));
+            if (save == null || save.blocks == null)
+            {
+                error = $"The save file for world '{WorldName}' could not be decoded.";
+                return false;
+            }
+
+            save.worldName = newWorldName;
+            File.WriteAllText(temporaryPath, JsonUtility.ToJson(save, true));
+            File.Move(sourcePath, backupPath);
+            sourceMoved = true;
+            try
+            {
+                File.Move(temporaryPath, destinationPath);
+            }
+            catch
+            {
+                File.Move(backupPath, sourcePath);
+                sourceMoved = false;
+                throw;
+            }
+
+            // TODO: Update World Backup folder as well
+            WorldName = newWorldName;
+            savePending = false;
+            try
+            {
+                File.Delete(backupPath);
+                sourceMoved = false;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError($"World '{newWorldName}' was renamed, but the old save backup could not be removed: {exception.Message}");
+                sourceMoved = false;
+            }
+
+            error = null;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = $"Could not rename world '{WorldName}': {exception.Message}";
+            Debug.LogError(error);
+            return false;
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError($"Could not remove temporary world rename file '{temporaryPath}': {exception.Message}");
+                }
+            }
+
+            if (sourceMoved && File.Exists(backupPath))
+            {
+                Debug.LogError($"The original world save remains at '{backupPath}' after an unsuccessful rename.");
+            }
+        }
+    }
+
     private static SavedBlock CaptureBlock(Block block)
     {
         LogicWireBlock wire = block.GetComponent<LogicWireBlock>();
+        LogicSignalSource source = block.GetComponent<LogicSignalSource>();
         PackageBlock package = block.GetComponent<PackageBlock>();
         SignalLabelBlock label = block.GetComponent<SignalLabelBlock>();
         return new SavedBlock
@@ -207,6 +478,8 @@ public class WorldSaveSystem : MonoBehaviour
             isGround = block.isGround,
             hasWireEndpointMask = wire != null,
             wireEndpointMask = wire != null ? wire.EndpointMask : 0,
+            hasSourceState = source != null,
+            sourceState = source != null ? source.SignalState : 0,
             signalLabelText = label != null ? label.LabelText : null,
             hasSignalLabelAttachment = label != null && label.HasAttachment,
             signalLabelAttachmentCell = label != null ? label.AttachmentCell : default,
@@ -226,7 +499,11 @@ public class WorldSaveSystem : MonoBehaviour
             try
             {
                 SavedWorld save = JsonUtility.FromJson<SavedWorld>(File.ReadAllText(path));
-                if (save != null && !string.IsNullOrWhiteSpace(save.worldName)) names.Add(save.worldName);
+                if (save != null && !string.IsNullOrWhiteSpace(save.worldName) &&
+                    !string.Equals(save.worldName, TutorialWorldName, StringComparison.OrdinalIgnoreCase))
+                {
+                    names.Add(save.worldName);
+                }
             }
             catch (Exception exception)
             {
@@ -269,36 +546,151 @@ public class WorldSaveSystem : MonoBehaviour
     {
         yield return null;
 
-        LoadedWorld save;
+        string json;
         try
         {
-            save = JsonUtility.FromJson<LoadedWorld>(File.ReadAllText(filePath));
+            json = File.ReadAllText(filePath);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (
+            exception is IOException ||
+            exception is UnauthorizedAccessException)
         {
-            saveBlocked = true;
-            isLoading = false;
-            Debug.LogError($"Could not load world '{WorldName}': {exception.Message}");
+            AbortWorldLoad($"The world file could not be read: {exception.Message}");
             yield break;
         }
 
-        if (save == null || save.blocks == null || save.version > CurrentSaveVersion)
+        string error;
+        LoadedWorld save;
+        try
         {
-            saveBlocked = true;
-            isLoading = false;
-            Debug.LogError($"Could not load world '{WorldName}': invalid or unsupported save format. The original file is preserved.");
+            save = JsonUtility.FromJson<LoadedWorld>(json);
+        }
+        catch (Exception exception)
+        {
+            AbortWorldLoad($"The world file could not be decoded: {exception.Message}");
             yield break;
         }
-        // Validate references before removing anything. Silently dropping an
-        // unavailable prefab would destroy authored content on the next save.
-        // Restore package definitions the library is missing from the world's own copies.
+
+        if (save == null || save.blocks == null)
+        {
+            AbortWorldLoad("The world file could not be decoded into a Silicon Sandbox save.");
+            yield break;
+        }
+
+        if (!string.Equals(save.worldName, WorldName, StringComparison.OrdinalIgnoreCase))
+        {
+            AbortWorldLoad("The save's worldName does not match the selected world.");
+            yield break;
+        }
+
+        bool validateImportLimits = string.Equals(
+            pendingImportedWorldName,
+            WorldName,
+            StringComparison.Ordinal
+        );
+
+        // A world carries definitions for package blocks it uses, so restore those
+        // definitions before resolving package prefabs for validation.
         if (save.packages != null)
             foreach (PackageDefinition definition in save.packages) PackageLibrary.Import(definition);
+
+        int gateCount = 0;
+        int wireCount = 0;
+        var occupiedCells = new Dictionary<Vector3Int, string>();
+        foreach (LegacySavedBlock savedBlock in save.blocks)
+        {
+            GameObject prefab = FindSavedPrefab(savedBlock);
+            if (prefab == null)
+            {
+                AbortWorldLoad(
+                    $"The world references an unrecognized block '{savedBlock.prefabName}'. " +
+                    "Edit the JSON to remove that block entry, then import the file again."
+                );
+                yield break;
+            }
+
+            if (prefab.GetComponent<Block>() == null)
+            {
+                AbortWorldLoad(
+                    $"The world references '{savedBlock.prefabName}', which is not a valid placeable block prefab."
+                );
+                yield break;
+            }
+
+            if (savedBlock.hasSourceState && prefab.GetComponent<LogicSignalSource>() == null)
+            {
+                AbortWorldLoad(
+                    $"Block '{savedBlock.prefabName}' contains source state, but its prefab is not a signal source."
+                );
+                yield break;
+            }
+
+            LogicWireBlock savedWire = prefab.GetComponent<LogicWireBlock>();
+            if ((savedBlock.hasWireEndpointMask || savedBlock.hasWireJoinMask) && savedWire == null)
+            {
+                AbortWorldLoad(
+                    $"Block '{savedBlock.prefabName}' contains wire data, but its prefab is not a wire."
+                );
+                yield break;
+            }
+
+            Block savedPrefabBlock = prefab.GetComponent<Block>();
+            Vector3Int anchor = Vector3Int.RoundToInt(savedBlock.position);
+            foreach (Vector3Int cell in savedPrefabBlock.OccupiedCells(anchor, savedBlock.rotation))
+            {
+                if (!occupiedCells.TryAdd(cell, savedBlock.prefabName))
+                {
+                    AbortWorldLoad(
+                        $"Blocks '{savedBlock.prefabName}' and '{occupiedCells[cell]}' overlap at cell {cell}."
+                    );
+                    yield break;
+                }
+            }
+
+            GateBlock gate = prefab.GetComponent<GateBlock>();
+            if (gate != null)
+            {
+                try
+                {
+                    GatePorts.For(gate.GateType);
+                }
+                catch (ArgumentException)
+                {
+                    AbortWorldLoad(
+                        $"The gate prefab '{savedBlock.prefabName}' has an unsupported gate type. " +
+                        "The world was not loaded."
+                    );
+                    yield break;
+                }
+
+                gateCount++;
+            }
+            if (savedWire != null) wireCount++;
+        }
+
+        if (validateImportLimits && gateCount > WorldFileValidator.MaxGates)
+        {
+            AbortWorldLoad(
+                $"The imported world contains {gateCount} gates; the import limit is {WorldFileValidator.MaxGates}."
+            );
+            yield break;
+        }
+        if (validateImportLimits && wireCount > WorldFileValidator.MaxWireBlocks)
+        {
+            AbortWorldLoad($"The imported world contains {wireCount} wire blocks; the import limit is {WorldFileValidator.MaxWireBlocks}.");
+            yield break;
+        }
+        if (validateImportLimits && !ValidateCircuitComplexity(save, out error))
+        {
+            AbortWorldLoad(error);
+            yield break;
+        }
+
+        // Validate references before removing anything. Silently dropping an
+        // unavailable prefab would destroy authored content on the next save.
         foreach (SavedBlock savedBlock in save.blocks)
         {
-            if (savedBlock != null && !string.IsNullOrEmpty(savedBlock.packageId) &&
-                PackageLibrary.Get(savedBlock.packageId) != null) continue;
-            if (savedBlock != null && string.IsNullOrEmpty(savedBlock.packageId) && FindPrefab(savedBlock.prefabName) != null) continue;
+            if (FindSavedPrefab(savedBlock) != null) continue;
             saveBlocked = true;
             isLoading = false;
             Debug.LogError($"Could not load world '{WorldName}': a saved prefab is unavailable. The original file is preserved.");
@@ -320,7 +712,7 @@ public class WorldSaveSystem : MonoBehaviour
                     savedBlock.position, savedBlock.rotation, worldRoot);
                 continue;
             }
-            GameObject prefab = FindPrefab(savedBlock.prefabName);
+            GameObject prefab = FindSavedPrefab(savedBlock);
             if (prefab == null)
             {
                 Debug.LogWarning($"No registered prefab named '{savedBlock.prefabName}' was found.");
@@ -343,6 +735,8 @@ public class WorldSaveSystem : MonoBehaviour
                 if (isGround) savedBlockComponent.breakable = false;
             }
 
+            RestoreSourceState(block.GetComponent<LogicSignalSource>(), savedBlock);
+
             LogicWireBlock savedWire = block.GetComponent<LogicWireBlock>();
             if (savedWire != null) restoredWires.Add(savedWire, savedBlock);
 
@@ -358,6 +752,7 @@ public class WorldSaveSystem : MonoBehaviour
         }
 
         RestoreWireTopology(restoredWires, save.version);
+        pendingImportedWorldName = null;
         // Worlds saved before wire ends were whole blocks can hold half wires.
         foreach (LogicWireBlock wire in restoredWires.Keys)
             wire.SetEndpointMask(WireTopology.WholeMask(wire.EndpointMask));
@@ -367,6 +762,99 @@ public class WorldSaveSystem : MonoBehaviour
         // Backup of the world as it was opened, so a bad session can be undone.
         BackupResult openBackup = WorldBackups.CreateOpenBackup(WorldName);
         if (!openBackup.Success) Debug.LogWarning($"Could not back up '{WorldName}' on opening: {openBackup.Error}");
+
+        Player player = FindFirstObjectByType<Player>();
+        if (player != null) player.EnsureCurrentPositionIsSafe();
+    }
+
+    private bool ValidateCircuitComplexity(LoadedWorld save, out string error)
+    {
+        error = null;
+        GameObject stagingRoot = new GameObject("WorldValidationStaging");
+        stagingRoot.SetActive(false);
+        try
+        {
+            var logicBlocks = new List<LogicSignalBlock>();
+            foreach (LegacySavedBlock savedBlock in save.blocks)
+            {
+                GameObject prefab = FindSavedPrefab(savedBlock);
+                GameObject stagedBlock = Instantiate(
+                    prefab,
+                    savedBlock.position,
+                    savedBlock.rotation,
+                    stagingRoot.transform
+                );
+                bool nativeArt =
+                    prefab.GetComponent<BlockModelVisual>() != null ||
+                    prefab.GetComponent<WireModelVisual>() != null;
+                stagedBlock.transform.localScale = nativeArt
+                    ? Vector3.one
+                    : savedBlock.scale == Vector3.zero ? Vector3.one : savedBlock.scale;
+
+                Block block = stagedBlock.GetComponent<Block>();
+                if (block != null &&
+                    savedBlock.footprintSize != Vector3Int.zero)
+                {
+                    block.footprintSize = savedBlock.footprintSize;
+                }
+
+                LogicWireBlock wire = stagedBlock.GetComponent<LogicWireBlock>();
+                if (wire != null && savedBlock.hasWireEndpointMask)
+                {
+                    wire.SetEndpointMask(savedBlock.wireEndpointMask);
+                }
+
+                LogicSignalBlock logicBlock = stagedBlock.GetComponent<LogicSignalBlock>();
+                if (logicBlock != null) logicBlocks.Add(logicBlock);
+            }
+
+            Netlist netlist = NetlistBuilder.FromBlocks(logicBlocks);
+            if (netlist.NodeCount > WorldFileValidator.MaxLogicNodes)
+            {
+                error = $"The imported world contains too many logic nodes. The import limit is {WorldFileValidator.MaxLogicNodes}.";
+                return false;
+            }
+            if (netlist.Connections.Length > WorldFileValidator.MaxConnections)
+            {
+                error = $"The imported world contains too many logic connections. The import limit is {WorldFileValidator.MaxConnections}.";
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = $"The world circuit could not be validated: {exception.Message}";
+            return false;
+        }
+        finally
+        {
+            Destroy(stagingRoot);
+        }
+    }
+
+    private void AbortWorldLoad(string reason)
+    {
+        saveBlocked = true;
+        isLoading = false;
+        string cleanupMessage = string.Empty;
+        if (string.Equals(pendingImportedWorldName, WorldName, StringComparison.Ordinal))
+        {
+            if (File.Exists(GetSavePath(WorldName)) && !DeleteSavedWorld(WorldName))
+            {
+                cleanupMessage = " The imported copy could not be removed; delete it before re-importing.";
+            }
+            pendingImportedWorldName = null;
+        }
+
+        PendingLoadError = $"Could not load world '{WorldName}': {reason}{cleanupMessage}";
+        Debug.LogError(PendingLoadError);
+        SceneManager.LoadScene("MainMenu");
+    }
+
+    private static void RestoreSourceState(LogicSignalSource source, LegacySavedBlock saved)
+    {
+        if (source != null && saved.hasSourceState) source.SetState(saved.sourceState);
     }
 
     private static void RestoreWireTopology(Dictionary<LogicWireBlock, LegacySavedBlock> restoredWires, int version)
@@ -446,9 +934,23 @@ public class WorldSaveSystem : MonoBehaviour
         return null;
     }
 
+    private GameObject FindSavedPrefab(SavedBlock savedBlock)
+    {
+        if (savedBlock == null) return null;
+        if (string.IsNullOrEmpty(savedBlock.packageId)) return FindPrefab(savedBlock.prefabName);
+
+        InventoryItem item = PackageLibrary.ItemFor(savedBlock.packageId);
+        return item != null && item.Prefab != null ? item.Prefab.gameObject : null;
+    }
+
     private string GetSavePath(string worldName)
     {
         return Path.Combine(SaveDirectory, SanitizeFileName(worldName) + ".json");
+    }
+
+    public static string SanitizeExportFileName(string worldName)
+    {
+        return SanitizeFileName(worldName) + ".json";
     }
 
     private static string GetPrefabName(GameObject block)
@@ -468,6 +970,38 @@ public class WorldSaveSystem : MonoBehaviour
         }
 
         return result;
+    }
+
+    private static bool IsValidWorldName(string worldName, out string error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(worldName))
+        {
+            error = "Enter a name for the world.";
+            return false;
+        }
+
+        worldName = worldName.Trim();
+        if (worldName.Length > MenuTraversal.MaxWorldNameCharacters)
+        {
+            error = $"Limit: {MenuTraversal.MaxWorldNameCharacters} characters";
+            return false;
+        }
+        if (string.Equals(worldName, TutorialWorldName, StringComparison.OrdinalIgnoreCase))
+        {
+            error = "This world name is reserved";
+            return false;
+        }
+        foreach (char character in worldName)
+        {
+            if (char.IsControl(character) || Path.GetInvalidFileNameChars().Contains(character))
+            {
+                error = "World names cannot contain control characters or file-name symbols.";
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void OnApplicationQuit()

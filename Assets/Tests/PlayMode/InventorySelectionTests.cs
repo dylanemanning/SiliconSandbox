@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
-public class InventorySelectionTests : InputTestFixture
+public class InventorySelectionTests : ProjectInputTestFixture
 {
     private Keyboard keyboard;
     private Mouse mouse;

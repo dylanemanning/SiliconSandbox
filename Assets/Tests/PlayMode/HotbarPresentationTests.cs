@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
-public class HotbarPresentationTests : InputTestFixture
+public class HotbarPresentationTests : ProjectInputTestFixture
 {
     private Keyboard keyboard;
     private Mouse mouse;

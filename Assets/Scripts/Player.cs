@@ -67,6 +67,12 @@ public partial class Player : MonoBehaviour
     public float CurrentFlightSpeed => currentFlightSpeed > 0f ? currentFlightSpeed : flightSpeed;
     public float MinFlightSpeed => speed;
     public float MaxFlightSpeed => flightSpeed * maxFlightSpeedMultiplier;
+    private bool useGravityBeforeFlight = true;
+    private bool spawnSafetyWarningLogged;
+    private readonly Collider[] spawnOverlapBuffer = new Collider[32];
+
+    private const int MaxSpawnSearchSteps = 32;
+    private const float SpawnSearchStep = 0.5f;
 
     Block targetBlock;
     Block breakingBlock;
@@ -80,6 +86,7 @@ public partial class Player : MonoBehaviour
             packagingWandController = gameObject.AddComponent<PackagingWandController>();
         rb = GetComponent<Rigidbody>();
         rb.freezeRotation = true; // Crucial for player controllers
+        useGravityBeforeFlight = rb.useGravity;
         // Player gravity is applied in FixedUpdate so jumps follow Minecraft-like
         // timing without changing global gravity for every other rigidbody.
         rb.useGravity = false;
@@ -87,6 +94,10 @@ public partial class Player : MonoBehaviour
         if (cameraSettings.camera != null) standingEyeHeight = cameraSettings.camera.transform.localPosition.y;
         spawnPosition = transform.position;
         spawnRotation = transform.rotation;
+        if (TryFindSafeSpawnPosition(spawnPosition, out Vector3 safePosition))
+        {
+            rb.position = safePosition;
+        }
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
@@ -94,6 +105,7 @@ public partial class Player : MonoBehaviour
     private void OnDisable()
     {
         CancelWireRoute();
+        ResetFlightForDisable();
         EndSignalLabelTyping(false);
     }
 
@@ -114,6 +126,7 @@ public partial class Player : MonoBehaviour
         if (PauseManager.IsPaused || InventoryGrid.IsOpen || InventoryGrid.ClosedThisFrame ||
             PackagingWandController.IsConfirmationOpen || PackagingWandController.ClosedThisFrame)
         {
+            waitingForSecondSpacePress = false;
             CancelWireRoute();
             return;
         }
@@ -130,7 +143,7 @@ public partial class Player : MonoBehaviour
         CheckFlightSpeedScroll();
         CheckMovement();
         KeepCrouchingPlayerOnEdges();
-        CheckJump();
+        CheckJump(flightToggled);
         CheckTargetBlock();
         if (!cancelled && TryInteractSignalLabel()) return;
 
@@ -154,6 +167,7 @@ public partial class Player : MonoBehaviour
         {
             CancelWireRoute();
 
+            waitingForSecondSpacePress = false;
             if (blockHighlighter != null) blockHighlighter.SetActive(false);
             breakSeconds = 0f;
             breakingBlock = null;
@@ -182,21 +196,197 @@ public partial class Player : MonoBehaviour
             KeybindSettings.WasMouseButtonPressedThisFrame(KeybindSettings.PlaceMouseButton)) TryPlaceBlock();
     }
 
+    private bool HandleFlightToggle(bool jumpPressed, float currentTime)
+    {
+        if (!jumpPressed) return false;
+
+        if (waitingForSecondSpacePress && currentTime - lastSpacePressTime <= doublePressTime)
+        {
+            ToggleFlight();
+            waitingForSecondSpacePress = false;
+            return true;
+        }
+
+        lastSpacePressTime = currentTime;
+        waitingForSecondSpacePress = true;
+        return false;
+    }
+
     void CheckFall()
     {
         if (transform.position.y >= fallThreshold) return;
 
-        Vector3 safePosition = respawnPoint ? respawnPoint.position : spawnPosition;
+        Vector3 requestedPosition = respawnPoint ? respawnPoint.position : spawnPosition;
         Quaternion safeRotation = respawnPoint ? respawnPoint.rotation : spawnRotation;
+        if (!TryFindSafeSpawnPosition(requestedPosition, out Vector3 safePosition))
+        {
+            if (!spawnSafetyWarningLogged)
+            {
+                Debug.LogError("No safe player respawn position was found near the spawn point.", this);
+                spawnSafetyWarningLogged = true;
+            }
+            return;
+        }
 
         rb.position = safePosition;
+        transform.position = safePosition;
         rb.rotation = safeRotation;
+        Physics.SyncTransforms();
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         isGrounded = false;
         targetBlock = null;
         breakingBlock = null;
         breakSeconds = 0;
+    }
+
+    private bool TryFindSafeSpawnPosition(Vector3 requestedPosition, out Vector3 safePosition)
+    {
+        return TryFindSafePosition(requestedPosition, out safePosition, 0.0001f);
+    }
+
+    private bool TryFindStrictSafePosition(Vector3 requestedPosition, out Vector3 safePosition)
+    {
+        return TryFindSafePosition(requestedPosition, out safePosition, 0f);
+    }
+
+    private bool TryFindSafePosition(
+        Vector3 requestedPosition,
+        out Vector3 safePosition,
+        float allowedPenetration)
+    {
+        Physics.SyncTransforms();
+        for (int shell = 0; shell <= MaxSpawnSearchSteps; shell++)
+        {
+            float bestDistanceSquared = float.PositiveInfinity;
+            Vector3 bestPosition = requestedPosition;
+            for (int x = -shell; x <= shell; x++)
+            for (int y = -shell; y <= shell; y++)
+            for (int z = -shell; z <= shell; z++)
+            {
+                if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(y), Mathf.Abs(z)) != shell) continue;
+
+                Vector3 candidate = requestedPosition + new Vector3(x, y, z) * SpawnSearchStep;
+                float distanceSquared = (candidate - requestedPosition).sqrMagnitude;
+                if (distanceSquared >= bestDistanceSquared ||
+                    !IsSpawnPositionClearWithTolerance(candidate, allowedPenetration)) continue;
+
+                bestDistanceSquared = distanceSquared;
+                bestPosition = candidate;
+            }
+
+            float nextShellDistance = (shell + 1) * SpawnSearchStep;
+            if (!float.IsPositiveInfinity(bestDistanceSquared) &&
+                bestDistanceSquared < nextShellDistance * nextShellDistance)
+            {
+                safePosition = bestPosition;
+                spawnSafetyWarningLogged = false;
+                return true;
+            }
+        }
+
+        safePosition = requestedPosition;
+        return false;
+    }
+
+    public void EnsureCurrentPositionIsSafe()
+    {
+        if (rb == null) rb = GetComponent<Rigidbody>();
+
+        Vector3 currentPosition = rb != null ? rb.position : transform.position;
+        if (!TryFindStrictSafePosition(currentPosition, out Vector3 safePosition))
+        {
+            if (!spawnSafetyWarningLogged)
+            {
+                Debug.LogError("No safe player spawn position was found near the current position.", this);
+                spawnSafetyWarningLogged = true;
+            }
+            return;
+        }
+
+        if (rb != null)
+        {
+            rb.position = safePosition;
+        }
+        transform.position = safePosition;
+        Physics.SyncTransforms();
+    }
+
+    private bool IsSpawnPositionClear(Vector3 candidatePosition)
+    {
+        return IsSpawnPositionClearWithTolerance(candidatePosition, 0.0001f);
+    }
+
+    private bool IsSpawnPositionClearWithTolerance(Vector3 candidatePosition, float allowedPenetration)
+    {
+        CapsuleCollider capsule = GetComponent<CapsuleCollider>();
+        int overlapCount;
+        if (capsule != null)
+        {
+            Vector3 scale = transform.lossyScale;
+            int axisIndex = capsule.direction;
+            Vector3 axis = axisIndex == 0 ? transform.right
+                : axisIndex == 1 ? transform.up
+                : transform.forward;
+            float axisScale = Mathf.Abs(scale[axisIndex]);
+            float radiusScale = axisIndex == 0
+                ? Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z))
+                : axisIndex == 1
+                    ? Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z))
+                    : Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
+            float capsuleRadius = capsule.radius * radiusScale;
+            float radius = Mathf.Max(0.01f, capsuleRadius);
+            float height = Mathf.Max(capsule.height * axisScale, capsuleRadius * 2f);
+            Vector3 centerOffset = transform.rotation * Vector3.Scale(capsule.center, scale);
+            Vector3 center = candidatePosition + centerOffset;
+            float halfSegment = Mathf.Max(0f, height * 0.5f - capsuleRadius);
+            overlapCount = Physics.OverlapCapsuleNonAlloc(
+                center + axis * halfSegment,
+                center - axis * halfSegment,
+                radius,
+                spawnOverlapBuffer,
+                Physics.AllLayers,
+                QueryTriggerInteraction.Ignore);
+        }
+        else
+        {
+            Collider playerCollider = GetComponent<Collider>();
+            if (playerCollider == null) return true;
+
+            Bounds bounds = playerCollider.bounds;
+            Vector3 center = bounds.center + candidatePosition - transform.position;
+            Vector3 extents = Vector3.Max(Vector3.one * 0.01f, bounds.extents - Vector3.one * 0.02f);
+            overlapCount = Physics.OverlapBoxNonAlloc(
+                center,
+                extents,
+                spawnOverlapBuffer,
+                Quaternion.identity,
+                Physics.AllLayers,
+                QueryTriggerInteraction.Ignore);
+        }
+
+        if (overlapCount == spawnOverlapBuffer.Length) return false;
+
+        for (int index = 0; index < overlapCount; index++)
+        {
+            Collider other = spawnOverlapBuffer[index];
+            if (other == null || (rb != null && other.attachedRigidbody == rb) ||
+                other.transform == transform || other.transform.IsChildOf(transform)) continue;
+            if (capsule == null) return false;
+            if (Physics.ComputePenetration(
+                    capsule,
+                    candidatePosition,
+                    transform.rotation,
+                    other,
+                    other.transform.position,
+                    other.transform.rotation,
+                    out _,
+                    out float penetrationDistance) &&
+                (allowedPenetration == 0f || penetrationDistance > allowedPenetration))
+                return false;
+        }
+
+        return true;
     }
 
     void CheckRotation()
@@ -207,8 +397,9 @@ public partial class Player : MonoBehaviour
         if (mouse == null) return;
 
         Vector2 mouseDelta = mouse.delta.ReadValue();
-        float mouseX = mouseDelta.x * Time.deltaTime * cameraSettings.sensitivityX;
-        float mouseY = mouseDelta.y * Time.deltaTime * cameraSettings.sensitivityY;
+        float sensitivity = AccessibilitySettings.MouseSensitivityMultiplier;
+        float mouseX = mouseDelta.x * Time.deltaTime * cameraSettings.sensitivityX * sensitivity;
+        float mouseY = mouseDelta.y * Time.deltaTime * cameraSettings.sensitivityY * sensitivity;
 
         yRotation += mouseX;
         xRotation -= mouseY;
@@ -252,7 +443,7 @@ public partial class Player : MonoBehaviour
         rb.linearVelocity = new Vector3(horizontal.x, velocity.y, horizontal.z);
     }
 
-    void CheckJump()
+    void CheckJump(bool flightToggled)
     {
         if (!isFlying)
         {
@@ -612,7 +803,24 @@ public partial class Player : MonoBehaviour
     void ToggleFlight()
     {
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-        isFlying = !isFlying;
+        if(!isFlying)
+        {
+            isFlying = true;
+            rb.useGravity = false;
+        } else
+        {
+            isFlying = false;
+            rb.useGravity = useGravityBeforeFlight;
+        }
+    }
+
+    private void ResetFlightForDisable()
+    {
+        waitingForSecondSpacePress = false;
+        if (!isFlying) return;
+
+        isFlying = false;
+        if (rb != null) rb.useGravity = useGravityBeforeFlight;
     }
 
     private void OnTriggerStay(Collider other) => isGrounded = true;

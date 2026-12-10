@@ -118,10 +118,10 @@ public class InventoryGrid : MonoBehaviour
     {
         var select = KeybindSettings.InventorySelectBinding;
         Vector2 pointer = PointerPosition();
-        if (select.WasPressedThisFrame())
+        if (select.WasPressedThisFrame() || (!selectHeld && select.PrimaryIsPressed()))
         {
             selectHeld = true;
-            pressSlot = hoveredSlot != null && hoveredSlot.Item != null ? hoveredSlot : null;
+            pressSlot = FindSlotAtPointer(pointer);
             pressTime = Time.unscaledTime;
             pressPosition = pointer;
         }
@@ -157,6 +157,33 @@ public class InventoryGrid : MonoBehaviour
             lastClickTime = Time.unscaledTime;
         }
         pressSlot = null;
+    }
+
+    private InventorySlotImage FindSlotAtPointer(Vector2 screenPosition)
+    {
+        if (hoveredSlot != null && hoveredSlot.Item != null && IsPointerOver(hoveredSlot, screenPosition))
+            return hoveredSlot;
+
+        foreach (InventorySlotImage slot in GetComponentsInChildren<InventorySlotImage>())
+        {
+            if (slot.Item != null && IsPointerOver(slot, screenPosition))
+                return slot;
+        }
+
+        return null;
+    }
+
+    private static bool IsPointerOver(InventorySlotImage slot, Vector2 screenPosition)
+    {
+        var canvas = slot.GetComponentInParent<Canvas>();
+        Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera
+            : null;
+        return RectTransformUtility.RectangleContainsScreenPoint(
+            (RectTransform)slot.transform,
+            screenPosition,
+            camera
+        );
     }
 
     private static Vector2 PointerPosition() => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;

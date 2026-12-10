@@ -24,13 +24,39 @@ jobs:
       checks: write
 
     name: Run Unity Tests
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           lfs: true
+
+      - name: Free disk space for Unity Windows image
+        shell: pwsh
+        run: |
+          $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+          Write-Host ("C: free before cleanup: {0:N1} GB" -f ($disk.FreeSpace / 1GB))
+
+          $pathsToRemove = @()
+          if ($env:RUNNER_TOOL_CACHE -and (Test-Path -LiteralPath $env:RUNNER_TOOL_CACHE)) {
+            $pathsToRemove += $env:RUNNER_TOOL_CACHE
+          }
+
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (Test-Path -LiteralPath $vswhere) {
+            $pathsToRemove += & $vswhere -all -property installationPath
+          }
+
+          foreach ($path in ($pathsToRemove | Where-Object { $_ } | Sort-Object -Unique)) {
+            if (Test-Path -LiteralPath $path) {
+              Write-Host "Removing unused tool installation: $path"
+              Remove-Item -LiteralPath $path -Recurse -Force
+            }
+          }
+
+          $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+          Write-Host ("C: free after cleanup: {0:N1} GB" -f ($disk.FreeSpace / 1GB))
 
       - name: Cache Unity Library
         uses: actions/cache@v4
@@ -63,10 +89,6 @@ jobs:
           testMode: editmode
           coverageEnabled: false
           artifactsPath: artifacts/editmode
-
-      - name: Return license
-        uses: game-ci/unity-return-license@v2
-        if: always()
 
       - name: Upload test results
         uses: actions/upload-artifact@v4
@@ -289,3 +311,37 @@ jobs:
           name: SiliconSandbox-${{ github.event.number || github.run_number }}-macOS
           path: SiliconSandbox-macOS.tar.gz
           if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: [test, native-plugin, build, build-mac]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check release tag and target branch
+        id: release_check
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::notice::Ignoring tag '$GITHUB_REF_NAME'; releases require the vX.Y.Z format."
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git branch -r --contains "$GITHUB_SHA" --format='%(refname:short)' | grep -Eq '^origin/(main|dev)$'; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Ignoring tag '$GITHUB_REF_NAME'; its commit is not on main or dev."
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        if: steps.release_check.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag

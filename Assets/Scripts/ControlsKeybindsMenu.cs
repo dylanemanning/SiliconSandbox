@@ -198,6 +198,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
             moveRightButton, placeButton, breakButton, pauseButton, jumpButton, downButton, interactButton,
             sprintButton, manualWireButton, deleteWireRunButton, signalVisibilityButton, resetWireButton })
             FitRowCaption(bindingButton);
+        SetRowCaption(downButton, "Flight (double-tap Jump to toggle)");
         SetLabel(resetWireButton, "Restore defaults");
         AddListener(resetWireButton, () =>
         {
@@ -308,6 +309,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
 
     private void ExitControls()
     {
+        if (PauseManager.TryCloseSettings()) return;
         if (menuTraversal != null) menuTraversal.closeSettings();
     }
 
