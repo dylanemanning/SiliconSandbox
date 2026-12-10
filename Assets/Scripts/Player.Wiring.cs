@@ -29,6 +29,12 @@ public partial class Player
     public bool HasWireGesture => wireGesture != WireGesture.None;
     public bool IsWireSearchPending => wireGesture == WireGesture.Searching;
     public string WireStatus => wireStatus != null ? wireStatus.text : string.Empty;
+    /// <summary>Routed wires finished since the scene loaded (read by the tutorial).</summary>
+    public int WiresConnected { get; private set; }
+    /// <summary>Straight wire rows placed since the scene loaded.</summary>
+    public int WireRowsPlaced { get; private set; }
+    /// <summary>Wire runs deleted since the scene loaded.</summary>
+    public int WireRunsDeleted { get; private set; }
 
     /// <summary>Escape cancels a wire gesture before the pause menu consumes it, regardless of script order.</summary>
     public static bool ConsumeWireCancelThisFrame()
@@ -68,6 +74,7 @@ public partial class Player
             CancelWireRoute(); consumeBreak = true; suppressBreakUntilReleased = true;
             var wire = targetBlock != null ? targetBlock.GetComponent<LogicWireBlock>() : null;
             int removed = wire != null ? WireTopology.DeleteRun(wire) : 0;
+            if (removed > 0) WireRunsDeleted++;
             SetWireStatus(removed > 0 ? $"Deleted {removed} wire blocks." : "Target a wire run away from its junction.", removed == 0);
             return true;
         }
@@ -228,6 +235,7 @@ public partial class Player
         else if (result.Status == WireRouteStatus.LimitExceeded) message = "Search limit reached. Choose closer endpoints.";
         else if (result.Status != WireRouteStatus.Cancelled) message = "No route found within the search area.";
         CancelWireRoute();
+        if (success) WiresConnected++;
         if (success) SetWireStatus("Wire connected.");
         else if (message != null) SetWireStatus(message, true);
     }
@@ -290,6 +298,7 @@ public partial class Player
         bool success = WireWorldSnapshot.TryCapture(wireStart, end, out var snapshot, out error) &&
             WireRouteCommit.TryCommit(snapshot, path, gesturePrefab, wireStart, end, out error, manualAxis);
         CancelWireRoute();
+        if (success) WireRowsPlaced++;
         SetWireStatus(success ? "Wire row placed." : error, !success);
     }
 

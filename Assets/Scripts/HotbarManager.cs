@@ -9,6 +9,7 @@ public class HotbarManager : MonoBehaviour
     private int selectedSlot = 0;
 
     public int SelectedSlotIndex => selectedSlot;
+    public InventoryCatalog Catalog => catalog;
     public int SlotCount => slots != null ? slots.Length : 0;
     public HotbarSlot GetSlot(int index) => slots != null && index >= 0 && index < slots.Length ? slots[index] : null;
     public InventoryItem SelectedItem => GetSlot(selectedSlot)?.Item;
