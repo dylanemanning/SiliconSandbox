@@ -18,7 +18,7 @@ public class SignalLabelInteractionTests : InputTestFixture
     private static readonly string[] IntegerBindingPreferences =
     {
         "Keybind.MoveForward", "Keybind.MoveBackward", "Keybind.MoveLeft", "Keybind.MoveRight",
-        "Keybind.Jump", "Keybind.FlyDown", "Keybind.Pause", "Keybind.Interact",
+        "Keybind.Jump", "Keybind.FlyDown", "Keybind.Pause",
         "Keybind.SignalVisibility", "Keybind.PlaceMouseButton", "Keybind.BreakMouseButton"
     };
     private readonly Dictionary<string, int> previousIntegerBindings = new Dictionary<string, int>();
@@ -113,11 +113,11 @@ public class SignalLabelInteractionTests : InputTestFixture
         Assert.That(labelHit.collider.GetComponentInParent<SignalLabelBlock>(), Is.EqualTo(label));
 
         int selectedSlot = player.hotbar.SelectedSlotIndex;
-        Assert.That(KeybindSettings.Interact, Is.EqualTo(Key.F));
-        Press(keyboard.fKey);
+        Assert.That(KeybindSettings.InteractBinding, Is.EqualTo(KeybindSettings.DefaultInteract));
+        Press(mouse.rightButton);
         yield return null;
         yield return null;
-        Release(keyboard.fKey);
+        Release(mouse.rightButton);
         yield return null;
         Assert.That(Player.IsTypingSignalLabel, Is.True);
 

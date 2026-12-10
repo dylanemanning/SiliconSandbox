@@ -24,9 +24,9 @@ public partial class Player
 
     private void UpdateSignalLabelInteractInput()
     {
-        Keyboard keyboard = Keyboard.current;
-        bool interactHeld = keyboard != null && keyboard[KeybindSettings.Interact].isPressed;
-        interactPressedThisFrame = KeybindSettings.WasPressedThisFrame(KeybindSettings.Interact) ||
+        WireMouseChord binding = KeybindSettings.InteractBinding;
+        bool interactHeld = binding.IsPressed();
+        interactPressedThisFrame = binding.WasPressedThisFrame() ||
             (interactHeld && !interactWasHeld);
         interactWasHeld = interactHeld;
     }

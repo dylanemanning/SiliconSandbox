@@ -166,7 +166,7 @@ public static class KeybindSettings
         PlayerPrefs.DeleteKey(JumpKey);
         PlayerPrefs.DeleteKey(FlyDownKey);
         PlayerPrefs.DeleteKey(PauseKey);
-        PlayerPrefs.DeleteKey(InteractKey);
+        PlayerPrefs.DeleteKey(InteractBindingPreference);
         PlayerPrefs.DeleteKey(SignalVisibilityKey);
         PlayerPrefs.DeleteKey(PlaceMouseButtonKey);
         PlayerPrefs.DeleteKey(BreakMouseButtonKey);

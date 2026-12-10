@@ -20,7 +20,7 @@ public class WireBindingControlsTests : InputTestFixture
     private static readonly string[] IntegerBindingPreferences =
     {
         "Keybind.MoveForward", "Keybind.MoveBackward", "Keybind.MoveLeft", "Keybind.MoveRight",
-        "Keybind.Jump", "Keybind.FlyDown", "Keybind.Pause", "Keybind.Interact",
+        "Keybind.Jump", "Keybind.FlyDown", "Keybind.Pause",
         "Keybind.SignalVisibility", "Keybind.PlaceMouseButton", "Keybind.BreakMouseButton"
     };
     private readonly Dictionary<string, int> previousIntegerBindings = new Dictionary<string, int>();
@@ -112,7 +112,7 @@ public class WireBindingControlsTests : InputTestFixture
         Find("ResetWireBindingsButton").onClick.Invoke();
         Assert.That(KeybindSettings.ManualWireBinding.Equals(KeybindSettings.DefaultManualWire), Is.True);
         KeybindSettings.SetKey("Keybind.MoveForward", Key.UpArrow);
-        KeybindSettings.SetKey("Keybind.Interact", Key.G);
+        Assert.That(KeybindSettings.TrySetInteractBinding(new WireMouseChord { Key = Key.G }, out _), Is.True);
         KeybindSettings.SetKey("Keybind.SignalVisibility", Key.F9);
         KeybindSettings.SetMouseButton("Keybind.PlaceMouseButton", 2);
         KeybindSettings.SetMouseButton("Keybind.BreakMouseButton", 1);
@@ -122,13 +122,13 @@ public class WireBindingControlsTests : InputTestFixture
         Assert.That(restoreDefaultsButton.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("Restore defaults"));
         restoreDefaultsButton.onClick.Invoke();
         Assert.That(KeybindSettings.MoveForward, Is.EqualTo(Key.W));
-        Assert.That(KeybindSettings.Interact, Is.EqualTo(Key.F));
+        Assert.That(KeybindSettings.InteractBinding, Is.EqualTo(KeybindSettings.DefaultInteract));
         Assert.That(KeybindSettings.SignalVisibility, Is.EqualTo(Key.Tab));
         Assert.That(KeybindSettings.PlaceMouseButton, Is.EqualTo(1));
         Assert.That(KeybindSettings.BreakMouseButton, Is.EqualTo(0));
         Assert.That(KeybindSettings.ManualWireBinding.Equals(KeybindSettings.DefaultManualWire), Is.True);
         Assert.That(KeybindSettings.DeleteWireRunBinding.Equals(KeybindSettings.DefaultDeleteWireRun), Is.True);
-        Assert.That(Find("InteractButton").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("F"));
+        Assert.That(Find("InteractButton").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("Right Click"));
         Assert.That(Find("SignalVisibilityButton").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("TAB"));
         Canvas.ForceUpdateCanvases();
         foreach (string name in new[] { "InteractButton", "ManualWireButton", "DeleteWireRunButton",
