@@ -81,8 +81,11 @@ With only a newer SDK/runtime installed locally, restore and run its target expl
 dotnet restore native/SiliconPlugin/tests/PluginCheck -p:TargetFramework=net10.0
 dotnet run --no-restore -c Release --project native/SiliconPlugin/tests/PluginCheck -p:TargetFramework=net10.0
 ```
-The Unity EditMode and PlayMode tests also execute the native engine on Windows and macOS.
-Linux Unity CI skips native evaluation because no Linux plugin is shipped.
+The Unity EditMode and PlayMode tests also execute the native engine on Windows, macOS and
+Linux. The Linux library (`Assets/Plugins/Linux/x86_64/libSiliconPlugin.so`) exists so the Linux
+Unity CI runner runs those tests instead of skipping them. Rebuild it with
+`native/SiliconPlugin/build-linux.sh` after changing anything in `src/` (needs `pip install ziglang`;
+zig targets glibc 2.17 so the library also loads in the CI container's older Ubuntu).
 
 **The Windows plugin:**
 
