@@ -1,78 +1,79 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
+/// <summary>
+/// The Controls settings page. Rebinding edits a <see cref="KeybindDraft"/>; Save
+/// writes it, and Exit (or closing the settings) throws it away.
+/// </summary>
 public class ControlsKeybindsMenu : MonoBehaviour
 {
-    private enum BindingType
-    {
-        MoveForward,
-        MoveBackward,
-        MoveLeft,
-        MoveRight,
-        Place,
-        Break,
-        Pause,
-        Jump,
-        FlyDown,
-        ManualWire,
-        DeleteWireRun,
-        Interact,
-        Sprint,
-        InventorySelect,
-        InventoryQuickSelect
-    }
+    private static readonly string[] SuppressedNavigationPaths =
+        { "<Keyboard>/w", "<Keyboard>/a", "<Keyboard>/s", "<Keyboard>/d" };
 
-    private Button moveForwardButton;
-    private Button moveBackwardButton;
-    private Button moveLeftButton;
-    private Button moveRightButton;
-    private Button placeButton;
-    private Button breakButton;
-    private Button pauseButton;
-    private Button jumpButton;
+    /// <summary>
+    /// True while the menu is waiting for a new binding, and until the input that set
+    /// it is released, so other systems (such as Pause) ignore that press.
+    /// </summary>
+    public static bool IsCapturingInput => capturingMenu != null;
+    private static ControlsKeybindsMenu capturingMenu;
+
+    private readonly Dictionary<ControlAction, Button> bindingButtons = new Dictionary<ControlAction, Button>();
     private Button downButton;
-    private Button manualWireButton;
-    private Button deleteWireRunButton;
+    private Button resetWireButton;
     private TMP_Text bindingFeedback;
-    private Button interactButton;
-    private Button sprintButton;
-    private Button inventorySelectButton;
-    private Button inventoryQuickSelectButton;
     private Button saveButton;
     private Button exitButton;
     private MenuTraversal menuTraversal;
-    private BindingType? rebinding;
+    private KeybindDraft draft;
+    private ControlAction? rebinding;
     private bool ignoreInputThisFrame;
+    private bool waitingForRelease;
     private bool visualsBound;
+    private GameObject inputBlocker;
+    private GameObject selectionBeforeCapture;
+    private InputAction suppressedNavigation;
+    private readonly List<int> suppressedNavigationBindings = new List<int>();
 
     private void Awake()
     {
-        Initialize();
+        EnsureBound();
     }
 
     private void OnEnable()
     {
-        Initialize();
+        // Switching settings tabs re-enables the page; unsaved changes survive that.
+        EnsureBound();
+        if (draft == null) draft = new KeybindDraft();
+        RefreshLabels();
+        SuppressWasdNavigation();
     }
 
+    /// <summary>Called whenever the settings menu opens: show the saved controls.</summary>
     public void Initialize()
     {
-        if (visualsBound)
-        {
-            RefreshLabels();
-            return;
-        }
+        EnsureBound();
+        DiscardChanges();
+    }
 
+    private void EnsureBound()
+    {
+        if (visualsBound) return;
         BindVisuals();
         visualsBound = true;
-        RefreshLabels();
     }
 
     private void Update()
     {
+        if (waitingForRelease)
+        {
+            if (!AnyInputHeld()) EndCapture();
+            return;
+        }
         if (!rebinding.HasValue) return;
         if (ignoreInputThisFrame)
         {
@@ -80,167 +81,79 @@ public class ControlsKeybindsMenu : MonoBehaviour
             return;
         }
 
-        if (IsWireRebinding() && KeybindSettings.WasPressedThisFrame(Key.Escape))
+        ControlAction action = rebinding.Value;
+        // Escape cancels, except for Pause, whose default is Escape.
+        if (action != ControlAction.Pause && KeybindSettings.WasPressedThisFrame(Key.Escape))
         {
-            FinishRebinding();
+            StopRebinding("");
             return;
         }
 
+        bool chord = KeybindSettings.AllowsModifiers(action);
         if (TryGetPressedMouseButton(out int mouseButton))
-        {
-            if (IsWireRebinding())
-            {
-                CaptureWireBinding(new WireMouseChord { MouseButton = mouseButton });
-            }
-            else if (rebinding == BindingType.Place)
-            {
-                if (KeybindSettings.TrySetMouseButton("Keybind.PlaceMouseButton", mouseButton, out string error)) FinishRebinding();
-                else ShowBindingFeedback(error);
-            }
-            else if (rebinding == BindingType.Interact)
-            {
-                if (KeybindSettings.TrySetInteractBinding(new WireMouseChord { MouseButton = mouseButton }, out string error)) FinishRebinding();
-                else ShowBindingFeedback(error);
-            }
-            else if (rebinding == BindingType.Break)
-            {
-                if (KeybindSettings.TrySetMouseButton("Keybind.BreakMouseButton", mouseButton, out string error)) FinishRebinding();
-                else ShowBindingFeedback(error);
-            }
+            Capture(action, new WireMouseChord { MouseButton = mouseButton }, chord);
+        else if (TryGetPressedKey(out Key key, chord))
+            Capture(action, new WireMouseChord { Key = key }, chord);
+    }
 
-            return;
+    private void Capture(ControlAction action, WireMouseChord binding, bool chord)
+    {
+        if (chord)
+        {
+            binding.Control = WireMouseChord.ControlHeld;
+            binding.Shift = WireMouseChord.ShiftHeld;
+            binding.Alt = WireMouseChord.AltHeld;
         }
 
-        if (!TryGetPressedKey(out Key key, IsWireRebinding())) return;
-        if (IsWireRebinding())
-        {
-            if (!KeybindSettings.IsModifier(key)) CaptureWireBinding(new WireMouseChord { Key = key });
-            return;
-        }
-        if (KeybindSettings.IsWirePrimaryKey(key))
-        {
-            ShowBindingFeedback("That key is assigned to a wire action.");
-            return;
-        }
-
-        switch (rebinding.Value)
-        {
-            case BindingType.MoveForward:
-                KeybindSettings.SetKey("Keybind.MoveForward", key);
-                FinishRebinding();
-                break;
-            case BindingType.MoveBackward:
-                KeybindSettings.SetKey("Keybind.MoveBackward", key);
-                FinishRebinding();
-                break;
-            case BindingType.MoveLeft:
-                KeybindSettings.SetKey("Keybind.MoveLeft", key);
-                FinishRebinding();
-                break;
-            case BindingType.MoveRight:
-                KeybindSettings.SetKey("Keybind.MoveRight", key);
-                FinishRebinding();
-                break;
-            case BindingType.Pause:
-                KeybindSettings.SetKey("Keybind.Pause", key);
-                FinishRebinding();
-                break;
-            case BindingType.Jump:
-                KeybindSettings.SetKey("Keybind.Jump", key);
-                FinishRebinding();
-                break;
-            case BindingType.Interact:
-                if (KeybindSettings.TrySetInteractBinding(new WireMouseChord { Key = key }, out string interactError)) FinishRebinding();
-                else ShowBindingFeedback(interactError);
-                break;
-            case BindingType.FlyDown:
-                KeybindSettings.SetKey("Keybind.FlyDown", key);
-                FinishRebinding();
-                break;
-            case BindingType.Sprint:
-                KeybindSettings.SetKey("Keybind.Sprint", key);
-                FinishRebinding();
-                break;
-        }
-
-        RefreshLabels();
+        if (draft.TrySet(action, binding, out string error))
+            StopRebinding(draft.HasChanges ? "Select Save to keep your changes." : "");
+        else
+            ShowBindingFeedback(error);
     }
 
     private void BindVisuals()
     {
-        moveForwardButton = FindButton("MoveForwardRow/W Button");
-        moveBackwardButton = FindButton("MoveBackwardRow/S Button");
-        moveLeftButton = FindButton("MoveLeftRow/A Button");
-        moveRightButton = FindButton("MoveRightRow/D Button");
-        placeButton = FindButton("PlaceRow/Right ClickButton");
-        breakButton = FindButton("BreakRow/Left ClickButton");
-        pauseButton = FindButton("PauseRow/EscapeButton");
-        jumpButton = FindButton("JumpRow/SpaceButton");
+        bindingButtons[ControlAction.MoveForward] = FindButton("MoveForwardRow/W Button");
+        bindingButtons[ControlAction.MoveBackward] = FindButton("MoveBackwardRow/S Button");
+        bindingButtons[ControlAction.MoveLeft] = FindButton("MoveLeftRow/A Button");
+        bindingButtons[ControlAction.MoveRight] = FindButton("MoveRightRow/D Button");
+        bindingButtons[ControlAction.Place] = FindButton("PlaceRow/Right ClickButton");
+        bindingButtons[ControlAction.Break] = FindButton("BreakRow/Left ClickButton");
+        bindingButtons[ControlAction.Pause] = FindButton("PauseRow/EscapeButton");
+        bindingButtons[ControlAction.Jump] = FindButton("JumpRow/SpaceButton");
         downButton = FindButton("FlyDownRow/ShiftButton");
-        interactButton = FindButton("InteractRow/InteractButton");
-        if (interactButton == null) interactButton = CreateInteractRow();
-        SetRowCaption(downButton, "Crouch / Fly down");
-        sprintButton = FindButton("SprintRow/SprintButton");
+        bindingButtons[ControlAction.Crouch] = downButton;
+
+        Button interactButton = FindButton("InteractRow/InteractButton");
+        if (interactButton == null) interactButton = CreateKeyRow("InteractRow", "Interact", "InteractButton");
+        bindingButtons[ControlAction.Interact] = interactButton;
+        Button sprintButton = FindButton("SprintRow/SprintButton");
         if (sprintButton == null) sprintButton = CreateKeyRow("SprintRow", "Sprint", "SprintButton");
-        manualWireButton = AddWireRow("ManualWireRow", "Manual wire (click or drag)", "ManualWireButton");
-        deleteWireRunButton = AddWireRow("DeleteWireRunRow", "Delete wire run", "DeleteWireRunButton");
-        inventorySelectButton = AddWireRow("InventorySelectRow", "Inventory select (double-click / drag)", "InventorySelectButton");
-        inventoryQuickSelectButton = AddWireRow("InventoryQuickSelectRow", "Inventory quick select", "InventoryQuickSelectButton");
-        Button resetWireButton = AddWireRow("ResetWireBindingsRow", "Wire and inventory controls", "ResetWireBindingsButton");
-        foreach (Button bindingButton in new[] { moveForwardButton, moveBackwardButton, moveLeftButton,
-            moveRightButton, placeButton, breakButton, pauseButton, jumpButton, downButton, interactButton,
-            sprintButton, manualWireButton, deleteWireRunButton, resetWireButton })
-            FitRowCaption(bindingButton);
+        bindingButtons[ControlAction.Sprint] = sprintButton;
+        bindingButtons[ControlAction.ManualWire] = AddRow("ManualWireRow", "Manual wire (click or drag)", "ManualWireButton");
+        bindingButtons[ControlAction.DeleteWireRun] = AddRow("DeleteWireRunRow", "Delete wire run", "DeleteWireRunButton");
+        bindingButtons[ControlAction.InventorySelect] = AddRow("InventorySelectRow", "Inventory select (double-click / drag)", "InventorySelectButton");
+        bindingButtons[ControlAction.InventoryQuickSelect] = AddRow("InventoryQuickSelectRow", "Inventory quick select", "InventoryQuickSelectButton");
+        resetWireButton = AddRow("ResetWireBindingsRow", "Wire and inventory controls", "ResetWireBindingsButton");
         SetRowCaption(downButton, "Flight (double-tap Jump to toggle)");
+
+        foreach (Button bindingButton in bindingButtons.Values) FitRow(bindingButton);
+        FitRow(resetWireButton);
         SetLabel(resetWireButton, "Restore defaults");
-        AddListener(resetWireButton, () =>
+        AddListener(resetWireButton, RestoreWireAndInventoryDefaults);
+        foreach (var pair in bindingButtons)
         {
-            KeybindSettings.ResetWireBindings();
-            KeybindSettings.ResetInventoryBindings();
-            FinishRebinding();
-        });
-        AddListener(inventorySelectButton, () => BeginRebinding(BindingType.InventorySelect));
-        AddListener(inventoryQuickSelectButton, () => BeginRebinding(BindingType.InventoryQuickSelect));
-        AddListener(manualWireButton, () => BeginRebinding(BindingType.ManualWire));
-        AddListener(deleteWireRunButton, () => BeginRebinding(BindingType.DeleteWireRun));
+            ControlAction action = pair.Key;
+            AddListener(pair.Value, () => BeginRebinding(action));
+        }
+
         CompactRows();
         CreateBindingFeedback();
         saveButton = FindButton("SaveButton");
         exitButton = FindButton("ExitButton");
         menuTraversal = FindFirstObjectByType<MenuTraversal>();
-
-        AddListener(moveForwardButton, () => BeginRebinding(BindingType.MoveForward));
-        AddListener(moveBackwardButton, () => BeginRebinding(BindingType.MoveBackward));
-        AddListener(moveLeftButton, () => BeginRebinding(BindingType.MoveLeft));
-        AddListener(moveRightButton, () => BeginRebinding(BindingType.MoveRight));
-        AddListener(placeButton, () => BeginRebinding(BindingType.Place));
-        AddListener(breakButton, () => BeginRebinding(BindingType.Break));
-        AddListener(pauseButton, () => BeginRebinding(BindingType.Pause));
-        AddListener(jumpButton, () => BeginRebinding(BindingType.Jump));
-        AddListener(downButton, () => BeginRebinding(BindingType.FlyDown));
-        AddListener(interactButton, () => BeginRebinding(BindingType.Interact));
-        AddListener(sprintButton, () => BeginRebinding(BindingType.Sprint));
         AddListener(saveButton, SaveBindings);
         AddListener(exitButton, ExitControls);
-    }
-
-    private Button CreateInteractRow()
-    {
-        if (downButton == null) return null;
-
-        // Reuse the existing row styling and vertical layout in the Controls page.
-        Transform template = downButton.transform.parent;
-        GameObject row = Instantiate(template.gameObject, template.parent);
-        row.name = "InteractRow";
-        row.transform.SetSiblingIndex(template.GetSiblingIndex() + 1);
-        Button button = row.GetComponentInChildren<Button>(true);
-        button.name = "InteractButton";
-        button.onClick = new Button.ButtonClickedEvent();
-        foreach (TMP_Text label in row.GetComponentsInChildren<TMP_Text>(true))
-        {
-            if (!label.transform.IsChildOf(button.transform)) label.text = "Interact";
-        }
-        return button;
     }
 
     // The row container has a fixed height; tighten its spacing so every row keeps a
@@ -268,12 +181,51 @@ public class ControlsKeybindsMenu : MonoBehaviour
         return button;
     }
 
+    private Button AddRow(string rowName, string caption, string buttonName)
+    {
+        if (downButton == null) return null;
+        Transform template = downButton.transform.parent;
+        Transform row = template.parent.Find(rowName);
+        if (row == null)
+        {
+            row = Instantiate(template.gameObject, template.parent).transform;
+            row.name = rowName;
+        }
+        Button button = row.GetComponentInChildren<Button>(true);
+        if (button == null) return null;
+        button.name = buttonName;
+        button.onClick = new Button.ButtonClickedEvent();
+        SetRowCaption(button, caption);
+        return button;
+    }
+
     private static void SetRowCaption(Button button, string caption)
     {
         if (button == null) return;
         foreach (TMP_Text label in button.transform.parent.GetComponentsInChildren<TMP_Text>(true))
         {
             if (!label.transform.IsChildOf(button.transform)) label.text = caption;
+        }
+    }
+
+    /// <summary>
+    /// Gives every row the same caption and button layout. The scene's caption is a
+    /// narrow box, so captions left at that size wrap into a stack of lines.
+    /// </summary>
+    private static void FitRow(Button button)
+    {
+        if (button == null) return;
+        foreach (TMP_Text label in button.transform.parent.GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (label.transform.IsChildOf(button.transform)) continue;
+            RectTransform rect = label.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = new Vector2(.56f, 1);
+            rect.offsetMin = new Vector2(12, 0);
+            rect.offsetMax = new Vector2(-12, 0);
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
         }
     }
 
@@ -294,13 +246,35 @@ public class ControlsKeybindsMenu : MonoBehaviour
 
     private void SaveBindings()
     {
-        KeybindSettings.Save();
+        CancelCapture();
+        draft.Save();
+        RefreshLabels();
+        ShowBindingFeedback("Controls saved.");
     }
 
     private void ExitControls()
     {
+        DiscardChanges();
         if (PauseManager.TryCloseSettings()) return;
         if (menuTraversal != null) menuTraversal.closeSettings();
+    }
+
+    private void DiscardChanges()
+    {
+        CancelCapture();
+        draft = new KeybindDraft();
+        ShowBindingFeedback("");
+        RefreshLabels();
+    }
+
+    private void RestoreWireAndInventoryDefaults()
+    {
+        CancelCapture();
+        if (draft.TryRestoreDefaults(KeybindSettings.WireAndInventoryActions, out string error))
+            ShowBindingFeedback(draft.HasChanges ? "Defaults restored. Select Save to keep them." : "");
+        else
+            ShowBindingFeedback(error);
+        RefreshLabels();
     }
 
     private static void AddListener(Button button, UnityEngine.Events.UnityAction action)
@@ -308,97 +282,136 @@ public class ControlsKeybindsMenu : MonoBehaviour
         if (button != null) button.onClick.AddListener(action);
     }
 
-    private void BeginRebinding(BindingType bindingType)
+    private void BeginRebinding(ControlAction action)
     {
-        rebinding = bindingType;
+        if (IsCapturingInput && capturingMenu != this) return;
+        RefreshLabels();
+        rebinding = action;
+        waitingForRelease = false;
         ignoreInputThisFrame = true;
-        ShowBindingFeedback(IsWireRebinding()
-            ? "Press a key or mouse button; hold modifiers. Escape cancels."
-            : "Press a key or mouse button to assign this control.");
-        if (bindingType == BindingType.ManualWire) SetLabel(manualWireButton, "Press a binding...");
-        if (bindingType == BindingType.DeleteWireRun) SetLabel(deleteWireRunButton, "Press a binding...");
-        if (bindingType == BindingType.InventorySelect) SetLabel(inventorySelectButton, "Press a binding...");
-        if (bindingType == BindingType.InventoryQuickSelect) SetLabel(inventoryQuickSelectButton, "Press a binding...");
+        BeginCapture();
+        SetLabel(bindingButtons[action], "Press a binding...");
+        string cancel = action == ControlAction.Pause ? "" : " Escape cancels.";
+        ShowBindingFeedback(KeybindSettings.AllowsModifiers(action)
+            ? "Press a key or mouse button; hold modifiers." + cancel
+            : "Press a key or mouse button." + cancel);
     }
 
-    private void FinishRebinding()
+    private void StopRebinding(string feedback)
     {
         rebinding = null;
-        ShowBindingFeedback("");
+        // Keep blocking menu clicks and the Pause key until the captured input is released.
+        waitingForRelease = true;
+        ShowBindingFeedback(feedback);
         RefreshLabels();
+    }
+
+    // While capturing, mouse clicks and keyboard navigation must not reach the menu:
+    // the click that sets a binding would otherwise also press the button under the cursor.
+    private void BeginCapture()
+    {
+        capturingMenu = this;
+        EnsureInputBlocker();
+        if (inputBlocker != null)
+        {
+            inputBlocker.transform.SetAsLastSibling();
+            inputBlocker.SetActive(true);
+        }
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem != null)
+        {
+            selectionBeforeCapture = eventSystem.currentSelectedGameObject;
+            eventSystem.SetSelectedGameObject(null);
+        }
+    }
+
+    private void EndCapture()
+    {
+        waitingForRelease = false;
+        if (inputBlocker != null) inputBlocker.SetActive(false);
+        if (capturingMenu == this) capturingMenu = null;
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem != null && selectionBeforeCapture != null && selectionBeforeCapture.activeInHierarchy)
+            eventSystem.SetSelectedGameObject(selectionBeforeCapture);
+        selectionBeforeCapture = null;
+    }
+
+    private void CancelCapture()
+    {
+        rebinding = null;
+        ignoreInputThisFrame = false;
+        if (capturingMenu == this || waitingForRelease) EndCapture();
+    }
+
+    private void EnsureInputBlocker()
+    {
+        if (inputBlocker != null) return;
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) return;
+        inputBlocker = new GameObject("RebindInputBlocker", typeof(RectTransform), typeof(Image));
+        inputBlocker.transform.SetParent(canvas.rootCanvas.transform, false);
+        var rect = (RectTransform)inputBlocker.transform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        Image image = inputBlocker.GetComponent<Image>();
+        image.color = new Color(0f, 0f, 0f, 0f);
+        image.raycastTarget = true;
+        inputBlocker.SetActive(false);
+    }
+
+    /// <summary>
+    /// The UI's default Navigate action moves the selection with W, A, S and D as well as
+    /// the arrow keys. On this page those letters are controls being assigned, so only
+    /// the arrow keys navigate while it is open.
+    /// </summary>
+    private void SuppressWasdNavigation()
+    {
+        RestoreNavigation();
+        InputSystemUIInputModule module = EventSystem.current != null
+            ? EventSystem.current.GetComponent<InputSystemUIInputModule>()
+            : FindFirstObjectByType<InputSystemUIInputModule>();
+        InputAction move = module != null && module.move != null ? module.move.action : null;
+        if (move == null) return;
+
+        for (int i = 0; i < move.bindings.Count; i++)
+        {
+            string path = move.bindings[i].path;
+            if (System.Array.IndexOf(SuppressedNavigationPaths, path) < 0) continue;
+            move.ApplyBindingOverride(i, "");
+            suppressedNavigationBindings.Add(i);
+        }
+        suppressedNavigation = move;
+    }
+
+    private void RestoreNavigation()
+    {
+        if (suppressedNavigation != null)
+            foreach (int index in suppressedNavigationBindings)
+                suppressedNavigation.RemoveBindingOverride(index);
+        suppressedNavigation = null;
+        suppressedNavigationBindings.Clear();
     }
 
     private void RefreshLabels()
     {
-        SetLabel(moveForwardButton, FormatKey(KeybindSettings.MoveForward));
-        SetLabel(moveBackwardButton, FormatKey(KeybindSettings.MoveBackward));
-        SetLabel(moveLeftButton, FormatKey(KeybindSettings.MoveLeft));
-        SetLabel(moveRightButton, FormatKey(KeybindSettings.MoveRight));
-        SetLabel(placeButton, FormatMouseButton(KeybindSettings.PlaceMouseButton));
-        SetLabel(breakButton, FormatMouseButton(KeybindSettings.BreakMouseButton));
-        SetLabel(pauseButton, FormatKey(KeybindSettings.Pause));
-        SetLabel(jumpButton, FormatKey(KeybindSettings.Jump));
-        SetLabel(downButton, FormatKey(KeybindSettings.FlyDown));
-        SetLabel(interactButton, KeybindSettings.InteractBinding.ToString());
-        SetLabel(sprintButton, FormatKey(KeybindSettings.Sprint));
-        SetLabel(manualWireButton, KeybindSettings.ManualWireBinding.ToString());
-        SetLabel(deleteWireRunButton, KeybindSettings.DeleteWireRunBinding.ToString());
-        SetLabel(inventorySelectButton, KeybindSettings.InventorySelectBinding.ToString());
-        SetLabel(inventoryQuickSelectButton, KeybindSettings.InventoryQuickSelectBinding.ToString());
-    }
-
-    // Chord bindings: a key or mouse button with held modifiers.
-    private bool IsWireRebinding() => rebinding == BindingType.ManualWire || rebinding == BindingType.DeleteWireRun ||
-        rebinding == BindingType.InventorySelect || rebinding == BindingType.InventoryQuickSelect;
-
-    private void CaptureWireBinding(WireMouseChord binding)
-    {
-        binding.Control = WireMouseChord.ControlHeld;
-        binding.Shift = WireMouseChord.ShiftHeld;
-        binding.Alt = WireMouseChord.AltHeld;
-        bool inventory = rebinding == BindingType.InventorySelect || rebinding == BindingType.InventoryQuickSelect;
-        string error;
-        bool saved = inventory
-            ? KeybindSettings.TrySetInventoryBinding(rebinding == BindingType.InventoryQuickSelect, binding, out error)
-            : KeybindSettings.TrySetWireBinding(rebinding == BindingType.ManualWire, binding, out error);
-        if (saved) FinishRebinding();
-        else ShowBindingFeedback(error);
+        if (draft == null) return;
+        foreach (var pair in bindingButtons)
+            SetLabel(pair.Value, FormatBinding(draft[pair.Key]));
     }
 
     private void OnDisable()
     {
-        rebinding = null;
-        ignoreInputThisFrame = false;
+        CancelCapture();
+        RestoreNavigation();
         ShowBindingFeedback("");
-        if (visualsBound) RefreshLabels();
+        RefreshLabels();
     }
 
-    private Button AddWireRow(string rowName, string caption, string buttonName)
+    private void OnDestroy()
     {
-        if (downButton == null) return null;
-        Transform template = downButton.transform.parent;
-        Transform row = template.parent.Find(rowName);
-        if (row == null)
-        {
-            row = Instantiate(template.gameObject, template.parent).transform;
-            row.name = rowName;
-        }
-        Button button = row.GetComponentInChildren<Button>(true);
-        if (button == null) return null;
-        button.name = buttonName;
-        button.onClick = new Button.ButtonClickedEvent();
-        foreach (TMP_Text label in row.GetComponentsInChildren<TMP_Text>(true))
-        {
-            if (!label.transform.IsChildOf(button.transform)) label.text = caption;
-        }
-        TMP_Text buttonLabel = button.GetComponentInChildren<TMP_Text>(true);
-        if (buttonLabel != null)
-        {
-            buttonLabel.enableAutoSizing = true;
-            buttonLabel.fontSizeMin = 16;
-            buttonLabel.fontSizeMax = 32;
-        }
-        return button;
+        if (capturingMenu == this) capturingMenu = null;
+        if (inputBlocker != null) Destroy(inputBlocker);
     }
 
     private void CreateBindingFeedback()
@@ -420,26 +433,6 @@ public class ControlsKeybindsMenu : MonoBehaviour
         rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 
-    private static void FitRowCaption(Button button)
-    {
-        if (button == null) return;
-        foreach (TMP_Text label in button.transform.parent.GetComponentsInChildren<TMP_Text>(true))
-        {
-            if (label.transform.IsChildOf(button.transform)) continue;
-            // Use the available left column so additional rows do not wrap into one another.
-            RectTransform rect = label.rectTransform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = new Vector2(.56f, 1);
-            rect.offsetMin = new Vector2(12, 0);
-            rect.offsetMax = new Vector2(-12, 0);
-            label.alignment = TextAlignmentOptions.MidlineLeft;
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 16;
-            label.fontSizeMax = 24;
-        }
-    }
-
     private void ShowBindingFeedback(string message)
     {
         if (bindingFeedback != null) bindingFeedback.text = message;
@@ -452,26 +445,26 @@ public class ControlsKeybindsMenu : MonoBehaviour
         if (label != null) label.text = value;
     }
 
-    private static string FormatKey(Key key)
+    private static string FormatBinding(WireMouseChord binding)
     {
-        return key == Key.Space ? "Space" : key.ToString().ToUpperInvariant();
+        if (binding.IsMouse || binding.HasModifiers) return binding.ToString();
+        return binding.Key == Key.Space ? "Space" : binding.Key.ToString().ToUpperInvariant();
     }
 
-    private static string FormatMouseButton(int button)
+    private static bool AnyInputHeld()
     {
-        if (button == 0) return "Left Click";
-        if (button == 1) return "Right Click";
-        return "Middle Click";
+        if (Keyboard.current != null && Keyboard.current.anyKey.isPressed) return true;
+        for (int button = 0; button < WireMouseChord.MouseButtonCount; button++)
+            if (KeybindSettings.IsMouseButtonPressed(button)) return true;
+        return false;
     }
 
     private static bool TryGetPressedMouseButton(out int button)
     {
+        for (button = 0; button < WireMouseChord.MouseButtonCount; button++)
+            if (KeybindSettings.WasMouseButtonPressedThisFrame(button)) return true;
         button = -1;
-        if (Mouse.current == null) return false;
-        if (Mouse.current.leftButton.wasPressedThisFrame) button = 0;
-        else if (Mouse.current.rightButton.wasPressedThisFrame) button = 1;
-        else if (Mouse.current.middleButton.wasPressedThisFrame) button = 2;
-        return button >= 0;
+        return false;
     }
 
     private static bool TryGetPressedKey(out Key key, bool skipModifiers = false)
@@ -481,6 +474,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
 
         foreach (var keyControl in Keyboard.current.allKeys)
         {
+            if (keyControl == null) continue;
             if (skipModifiers && KeybindSettings.IsModifier(keyControl.keyCode)) continue;
             if (keyControl.wasPressedThisFrame)
             {

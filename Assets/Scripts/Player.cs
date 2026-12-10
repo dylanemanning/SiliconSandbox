@@ -121,7 +121,7 @@ public partial class Player : MonoBehaviour
         }
 
         bool flightToggled = HandleFlightToggle(
-            KeybindSettings.WasPressedThisFrame(KeybindSettings.Jump),
+            KeybindSettings.WasPressedThisFrame(ControlAction.Jump),
             Time.unscaledTime
         );
         CheckFall();
@@ -144,7 +144,7 @@ public partial class Player : MonoBehaviour
             breakSeconds = 0f;
             breakingBlock = null;
 
-            if (KeybindSettings.WasMouseButtonPressedThisFrame(KeybindSettings.BreakMouseButton))
+            if (KeybindSettings.WasPressedThisFrame(ControlAction.Break))
             {
                 packagingWandController.CancelSelection();
             }
@@ -153,7 +153,7 @@ public partial class Player : MonoBehaviour
         }
 
         bool wireConsumed = ProcessWireInput(out bool consumeBreak);
-        bool breakHeld = KeybindSettings.IsMouseButtonPressed(KeybindSettings.BreakMouseButton);
+        bool breakHeld = KeybindSettings.IsHeld(ControlAction.Break);
         if (cancelled || consumeBreak || suppressBreakUntilReleased)
         {
             if (!breakHeld) suppressBreakUntilReleased = false;
@@ -165,7 +165,7 @@ public partial class Player : MonoBehaviour
 
         bool toggledSource = !cancelled && !wireConsumed && TryToggleSource();
         if (!cancelled && !wireConsumed && !toggledSource &&
-            KeybindSettings.WasMouseButtonPressedThisFrame(KeybindSettings.PlaceMouseButton)) TryPlaceBlock();
+            KeybindSettings.WasPressedThisFrame(ControlAction.Place)) TryPlaceBlock();
     }
 
     private bool HandleFlightToggle(bool jumpPressed, float currentTime)
@@ -386,10 +386,10 @@ public partial class Player : MonoBehaviour
         float moveX = 0;
         float moveZ = 0;
 
-        if (KeybindSettings.IsPressed(KeybindSettings.MoveForward)) moveZ += 1;
-        if (KeybindSettings.IsPressed(KeybindSettings.MoveBackward)) moveZ -= 1;
-        if (KeybindSettings.IsPressed(KeybindSettings.MoveLeft)) moveX -= 1;
-        if (KeybindSettings.IsPressed(KeybindSettings.MoveRight)) moveX += 1;
+        if (KeybindSettings.IsHeld(ControlAction.MoveForward)) moveZ += 1;
+        if (KeybindSettings.IsHeld(ControlAction.MoveBackward)) moveZ -= 1;
+        if (KeybindSettings.IsHeld(ControlAction.MoveLeft)) moveX -= 1;
+        if (KeybindSettings.IsHeld(ControlAction.MoveRight)) moveX += 1;
 
         Vector3 direction = (transform.forward * moveZ + transform.right * moveX).normalized;
         float targetSpeed;
@@ -403,7 +403,7 @@ public partial class Player : MonoBehaviour
         {
             targetSpeed = speed;
             if (isCrouching) targetSpeed *= crouchSpeedMultiplier;
-            else if (moveZ > 0 && KeybindSettings.IsPressed(KeybindSettings.Sprint)) targetSpeed *= sprintMultiplier;
+            else if (moveZ > 0 && KeybindSettings.IsHeld(ControlAction.Sprint)) targetSpeed *= sprintMultiplier;
             acceleration = isGrounded ? groundAcceleration : airAcceleration;
         }
 
@@ -421,7 +421,7 @@ public partial class Player : MonoBehaviour
         {
             // Holding jump keeps jumping on each landing, as in Minecraft.
             if (isGrounded && Time.time >= nextJumpTime && rb.linearVelocity.y <= 0.1f &&
-                KeybindSettings.IsPressed(KeybindSettings.Jump))
+                KeybindSettings.IsHeld(ControlAction.Jump))
             {
                 Vector3 velocity = rb.linearVelocity;
                 rb.linearVelocity = new Vector3(velocity.x, JumpVelocity, velocity.z);
@@ -430,8 +430,8 @@ public partial class Player : MonoBehaviour
             return;
         }
 
-        float verticalInput = (KeybindSettings.IsPressed(KeybindSettings.Jump) ? 1f : 0f)
-            - (KeybindSettings.IsPressed(KeybindSettings.FlyDown) ? 1f : 0f);
+        float verticalInput = (KeybindSettings.IsHeld(ControlAction.Jump) ? 1f : 0f)
+            - (KeybindSettings.IsHeld(ControlAction.Crouch) ? 1f : 0f);
         // Touching the ground while descending ends flight, as in Minecraft creative mode.
         if (verticalInput < 0f && isGrounded)
         {
@@ -463,7 +463,7 @@ public partial class Player : MonoBehaviour
     void CheckCrouch()
     {
         // Crouching shares the descend key; while flying that key descends instead.
-        bool wantsCrouch = !isFlying && KeybindSettings.IsPressed(KeybindSettings.FlyDown);
+        bool wantsCrouch = !isFlying && KeybindSettings.IsHeld(ControlAction.Crouch);
         // As in Minecraft, stay crouched under a low ceiling until there is room to stand.
         if (!wantsCrouch && isCrouching && !isFlying && !CanStandUp()) wantsCrouch = true;
         isCrouching = wantsCrouch;

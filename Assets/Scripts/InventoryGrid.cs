@@ -82,7 +82,7 @@ public class InventoryGrid : MonoBehaviour
     {
         if (Keyboard.current == null || PauseManager.IsPaused || PackagingWandController.IsConfirmationOpen) return;
         if (open && (Keyboard.current.escapeKey.wasPressedThisFrame
-            || KeybindSettings.WasPressedThisFrame(KeybindSettings.Pause)))
+            || KeybindSettings.WasPressedThisFrame(ControlAction.Pause)))
             SetOpen(false);
         else if (Keyboard.current.eKey.wasPressedThisFrame) SetOpen(!open);
     }
