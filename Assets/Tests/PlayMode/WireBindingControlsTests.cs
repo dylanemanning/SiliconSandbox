@@ -87,6 +87,9 @@ public class WireBindingControlsTests : ProjectInputTestFixture
         yield return null;
         Release(keyboard.f10Key);
         Release(keyboard.leftCtrlKey);
+        Assert.That(KeybindSettings.ManualWireBinding.Equals(KeybindSettings.DefaultManualWire), Is.True,
+            "A captured binding stays unsaved until Save.");
+        Find("SaveButton").onClick.Invoke();
         Assert.That(KeybindSettings.ManualWireBinding.Key, Is.EqualTo(Key.F10));
         Assert.That(KeybindSettings.ManualWireBinding.Control, Is.True, "Capture the primary key when modifier and key arrive together.");
         Find("DeleteWireRunButton").onClick.Invoke();
@@ -96,9 +99,10 @@ public class WireBindingControlsTests : ProjectInputTestFixture
         Release(keyboard.escapeKey);
         Assert.That(KeybindSettings.DeleteWireRunBinding.Equals(KeybindSettings.DefaultDeleteWireRun), Is.True);
         Find("ResetWireBindingsButton").onClick.Invoke();
+        Find("SaveButton").onClick.Invoke();
         Assert.That(KeybindSettings.ManualWireBinding.Equals(KeybindSettings.DefaultManualWire), Is.True);
         Canvas.ForceUpdateCanvases();
-        foreach (string name in new[] { "InteractButton", "ManualWireButton", "DeleteWireRunButton", "ResetWireBindingsButton" })
+        foreach (string name in new[] { "InteractButton", "ManualWireButton", "DeleteWireRunButton", "InventorySelectButton", "InventoryQuickSelectButton", "ResetWireBindingsButton" })
         {
             var rect = (RectTransform)Find(name).transform;
             Assert.That(rect.rect.height, Is.GreaterThan(20), name + " must remain usable.");

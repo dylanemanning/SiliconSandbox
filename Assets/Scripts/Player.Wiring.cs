@@ -59,7 +59,7 @@ public partial class Player
     {
         consumeBreak = false;
         if (HasWireGesture && (KeybindSettings.WasPressedThisFrame(Key.E) ||
-            KeybindSettings.WasPressedThisFrame(KeybindSettings.Pause) || HotbarSelectionPressed()))
+            KeybindSettings.WasPressedThisFrame(ControlAction.Pause) || HotbarSelectionPressed()))
         { CancelWireRoute(); consumeBreak = true; return true; }
         if (HasWireGesture && (!IsWireSelected() || hotbar.SelectedBlock != gesturePrefab)) CancelWireRoute();
         bool wasSearching = IsWireSearchPending;
@@ -84,7 +84,7 @@ public partial class Player
             if (!manualBinding.PrimaryIsPressed()) FinishManualWire();
             return true;
         }
-        if (HasWireGesture && KeybindSettings.WasMouseButtonPressedThisFrame(KeybindSettings.BreakMouseButton))
+        if (HasWireGesture && KeybindSettings.WasPressedThisFrame(ControlAction.Break))
         {
             CancelWireRoute(); suppressBreakUntilReleased = true; consumeBreak = true; return true;
         }

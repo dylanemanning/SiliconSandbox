@@ -66,7 +66,7 @@ public sealed class PackagingWandController : MonoBehaviour
         }
 
         if (hoveredCorner.HasValue &&
-            KeybindSettings.WasMouseButtonPressedThisFrame(KeybindSettings.PlaceMouseButton))
+            KeybindSettings.WasPressedThisFrame(ControlAction.Place))
         {
             SelectCorner(hoveredCorner.Value);
         }
