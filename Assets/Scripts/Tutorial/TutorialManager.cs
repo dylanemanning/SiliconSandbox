@@ -87,6 +87,7 @@ public class TutorialManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        Player.WireActionCompleted -= OnWireAction;
         if (Instance == this) Instance = null;
         if (Panel != null) Destroy(Panel);
         if (Banner != null) Destroy(Banner);
@@ -109,6 +110,7 @@ public class TutorialManager : MonoBehaviour
             foreach (LogicSignalSource source in GateRow.Switches) switchStates[source] = source.SignalState;
         }
 
+        Player.WireActionCompleted += OnWireAction;
         BuildPanel();
         Run = new TutorialRun(TutorialSteps.Create(), Tracker);
         Run.StepChanged += Render;
@@ -235,10 +237,6 @@ public class TutorialManager : MonoBehaviour
             }
         }
 
-        Tracker.WiresConnected = player.WiresConnected;
-        Tracker.WireRowsPlaced = player.WireRowsPlaced;
-        Tracker.WireRunsDeleted = player.WireRunsDeleted;
-
         var wand = player.GetComponent<PackagingWandController>();
         if (wand != null && wand.LastCreated != null && wand.LastCreated != lastPackage)
         {
@@ -257,6 +255,16 @@ public class TutorialManager : MonoBehaviour
         {
             nextScanAt = Time.unscaledTime + ScanInterval;
             ScanBlocks();
+        }
+    }
+
+    private void OnWireAction(Player.WireAction action)
+    {
+        switch (action)
+        {
+            case Player.WireAction.Connected: Tracker.WiresConnected++; break;
+            case Player.WireAction.RowPlaced: Tracker.WireRowsPlaced++; break;
+            case Player.WireAction.RunDeleted: Tracker.WireRunsDeleted++; break;
         }
     }
 

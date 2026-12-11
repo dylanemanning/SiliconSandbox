@@ -1,6 +1,7 @@
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -17,6 +18,7 @@ public class TutorialPlayTests : ProjectInputTestFixture
     {
         base.Setup();
         keyboard = InputSystem.AddDevice<Keyboard>();
+        InputSystem.AddDevice<Mouse>(); // The player only turns its camera when a mouse is present.
         PlayerPrefs.DeleteKey("Keybind.Pause");
     }
 
@@ -150,6 +152,40 @@ public class TutorialPlayTests : ProjectInputTestFixture
         yield return null; yield return null; yield return null;
         Assert.That(TutorialManager.Instance, Is.Null);
         Assert.That(Object.FindObjectsByType<GateBlock>(FindObjectsSortMode.None), Is.Empty);
+    }
+
+    [UnityTest]
+    public IEnumerator DeletingAWireRun_IsCountedByTheTutorial()
+    {
+        yield return OpenTutorialFromMainMenu();
+        var tutorial = TutorialManager.Instance;
+        var player = Object.FindFirstObjectByType<Player>();
+        var playerFields = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        // Stand beside the AND gate's first input wire and look at it.
+        var piece = TutorialGateRow.Plan(TutorialGateRow.DefaultOrigin)
+            .First(p => p.Kind == TutorialPieceKind.Wire && p.Gate == GateType.And);
+        var wire = tutorial.GateRow.Blocks.First(b => b != null && Vector3Int.RoundToInt(b.transform.position) == piece.Cell);
+        Vector3 standAt = piece.Cell + new Vector3(-3f, 0f, 0f);
+        var body = player.GetComponent<Rigidbody>();
+        if (body != null) { body.position = standAt; body.linearVelocity = Vector3.zero; }
+        player.transform.position = standAt;
+        Physics.SyncTransforms();
+        for (int i = 0; i < 5; i++)
+        {
+            Vector3 toWire = (Vector3)piece.Cell - player.cameraSettings.camera.transform.position;
+            typeof(Player).GetField("yRotation", playerFields).SetValue(player, Mathf.Atan2(toWire.x, toWire.z) * Mathf.Rad2Deg);
+            typeof(Player).GetField("xRotation", playerFields).SetValue(player,
+                -Mathf.Atan2(toWire.y, new Vector2(toWire.x, toWire.z).magnitude) * Mathf.Rad2Deg);
+            yield return null;
+        }
+        Assert.That(typeof(Player).GetField("targetBlock", playerFields).GetValue(player), Is.SameAs(wire), "The player looks at the wire.");
+
+        PressAndRelease(keyboard.tKey);
+        yield return null; yield return null;
+
+        Assert.That(wire == null, Is.True, "The wire run was deleted.");
+        Assert.That(tutorial.Tracker.WireRunsDeleted, Is.EqualTo(1));
     }
 
     [UnityTest]
