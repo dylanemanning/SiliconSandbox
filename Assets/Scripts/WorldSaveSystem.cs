@@ -81,6 +81,8 @@ public class WorldSaveSystem : MonoBehaviour
     [SerializeField] private float autoBackupInterval = WorldBackups.AutoBackupIntervalSeconds;
 
     public string WorldName { get; private set; }
+    /// <summary>The world the main menu's Tutorial button opens. It starts empty every time.</summary>
+    public bool IsTutorialWorld => string.Equals(WorldName, TutorialWorldName, StringComparison.OrdinalIgnoreCase);
     private bool savePending;
     private float saveAt;
     private bool isLoading;
@@ -145,6 +147,9 @@ public class WorldSaveSystem : MonoBehaviour
     private void Start()
     {
         nextAutoBackupAt = Time.unscaledTime + autoBackupInterval;
+        // The tutorial always starts from a fresh world, so the last visit's
+        // blocks don't get in the way of its steps.
+        if (IsTutorialWorld) DeleteSavedWorld(WorldName);
         string filePath = GetSavePath(WorldName);
         if (File.Exists(filePath))
         {
@@ -160,7 +165,7 @@ public class WorldSaveSystem : MonoBehaviour
             SaveNow();
         }
 
-        if (autoBackupInterval > 0f && Time.unscaledTime >= nextAutoBackupAt)
+        if (autoBackupInterval > 0f && !IsTutorialWorld && Time.unscaledTime >= nextAutoBackupAt)
         {
             nextAutoBackupAt = Time.unscaledTime + autoBackupInterval;
             CreateAutoBackup();
