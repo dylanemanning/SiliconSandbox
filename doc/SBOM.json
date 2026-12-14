@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "Silicon Sandbox - Unity and Windows Build SBOM",
-  "documentNamespace": "https://example.invalid/spdxdocs/silicon-sandbox-2fd1d8d8-c512-4ee0-84f2-9cebe951bb2a",
+  "documentNamespace": "https://example.invalid/spdxdocs/silicon-sandbox-05222e48-d8e9-4705-bf83-f0a228535a16",
   "creationInfo": {
-    "created": "2026-12-10T03:46:01Z",
+    "created": "2026-12-11T16:36:16Z",
     "creators": [
       "Tool: generate_unity_sbom.py",
       "Tool: merge_sboms.py"

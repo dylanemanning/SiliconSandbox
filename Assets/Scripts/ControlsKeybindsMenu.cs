@@ -7,8 +7,9 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 /// <summary>
-/// The Controls settings page. Rebinding edits a <see cref="KeybindDraft"/>; Save
-/// writes it, and Exit (or closing the settings) throws it away.
+/// The Controls settings page. Each rebinding is checked against the other controls
+/// by a <see cref="KeybindDraft"/> and saved as soon as it is accepted, like the Video
+/// and Accessibility pages. Restore defaults resets every control.
 /// </summary>
 public class ControlsKeybindsMenu : MonoBehaviour
 {
@@ -26,7 +27,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
     private Button downButton;
     private Button resetWireButton;
     private TMP_Text bindingFeedback;
-    private Button saveButton;
+    private Button restoreDefaultsButton;
     private Button exitButton;
     private MenuTraversal menuTraversal;
     private KeybindDraft draft;
@@ -46,7 +47,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
 
     private void OnEnable()
     {
-        // Switching settings tabs re-enables the page; unsaved changes survive that.
+        // Switching settings tabs re-enables the page.
         EnsureBound();
         if (draft == null) draft = new KeybindDraft();
         RefreshLabels();
@@ -57,7 +58,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
     public void Initialize()
     {
         EnsureBound();
-        DiscardChanges();
+        ReloadSavedBindings();
     }
 
     private void EnsureBound()
@@ -106,7 +107,10 @@ public class ControlsKeybindsMenu : MonoBehaviour
         }
 
         if (draft.TrySet(action, binding, out string error))
-            StopRebinding(draft.HasChanges ? "Select Save to keep your changes." : "");
+        {
+            draft.Save();
+            StopRebinding("");
+        }
         else
             ShowBindingFeedback(error);
     }
@@ -132,6 +136,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
         bindingButtons[ControlAction.Sprint] = sprintButton;
         bindingButtons[ControlAction.ManualWire] = AddRow("ManualWireRow", "Manual wire (click or drag)", "ManualWireButton");
         bindingButtons[ControlAction.DeleteWireRun] = AddRow("DeleteWireRunRow", "Delete wire run", "DeleteWireRunButton");
+        bindingButtons[ControlAction.SignalVisibility] = AddRow("SignalVisibilityRow", "Toggle signal labels", "SignalVisibilityButton");
         bindingButtons[ControlAction.InventorySelect] = AddRow("InventorySelectRow", "Inventory select (double-click / drag)", "InventorySelectButton");
         bindingButtons[ControlAction.InventoryQuickSelect] = AddRow("InventoryQuickSelectRow", "Inventory quick select", "InventoryQuickSelectButton");
         resetWireButton = AddRow("ResetWireBindingsRow", "Wire and inventory controls", "ResetWireBindingsButton");
@@ -149,11 +154,31 @@ public class ControlsKeybindsMenu : MonoBehaviour
 
         CompactRows();
         CreateBindingFeedback();
-        saveButton = FindButton("SaveButton");
+        restoreDefaultsButton = FindButton("RestoreDefaultsButton");
         exitButton = FindButton("ExitButton");
         menuTraversal = FindFirstObjectByType<MenuTraversal>();
-        AddListener(saveButton, SaveBindings);
+        SetLabel(restoreDefaultsButton, "Restore defaults");
+        SetSettingsActionButtonSize(restoreDefaultsButton);
+        SetSettingsActionButtonSize(exitButton);
+        AddListener(restoreDefaultsButton, RestoreAllDefaults);
         AddListener(exitButton, ExitControls);
+    }
+
+    // Matches the Video and Accessibility pages' footer buttons.
+    private static void SetSettingsActionButtonSize(Button button)
+    {
+        if (button == null) return;
+
+        LayoutElement layout = button.GetComponent<LayoutElement>();
+        if (layout == null) layout = button.gameObject.AddComponent<LayoutElement>();
+        layout.preferredWidth = 300f;
+        layout.preferredHeight = 50f;
+
+        RectTransform buttonRect = button.GetComponent<RectTransform>();
+        buttonRect.sizeDelta = new Vector2(300f, 50f);
+
+        TMP_Text buttonText = button.GetComponentInChildren<TMP_Text>(true);
+        if (buttonText != null) buttonText.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     // The row container has a fixed height; tighten its spacing so every row keeps a
@@ -244,22 +269,14 @@ public class ControlsKeybindsMenu : MonoBehaviour
         return null;
     }
 
-    private void SaveBindings()
-    {
-        CancelCapture();
-        draft.Save();
-        RefreshLabels();
-        ShowBindingFeedback("Controls saved.");
-    }
-
     private void ExitControls()
     {
-        DiscardChanges();
+        CancelCapture();
         if (PauseManager.TryCloseSettings()) return;
         if (menuTraversal != null) menuTraversal.closeSettings();
     }
 
-    private void DiscardChanges()
+    private void ReloadSavedBindings()
     {
         CancelCapture();
         draft = new KeybindDraft();
@@ -267,11 +284,20 @@ public class ControlsKeybindsMenu : MonoBehaviour
         RefreshLabels();
     }
 
-    private void RestoreWireAndInventoryDefaults()
+    private void RestoreAllDefaults() => RestoreDefaults(KeybindSettings.AllActions);
+
+    private void RestoreWireAndInventoryDefaults() => RestoreDefaults(KeybindSettings.WireAndInventoryActions);
+
+    // Restores the given controls together and saves them, or changes nothing if a
+    // default would clash with a control that is not being restored.
+    private void RestoreDefaults(IEnumerable<ControlAction> actions)
     {
         CancelCapture();
-        if (draft.TryRestoreDefaults(KeybindSettings.WireAndInventoryActions, out string error))
-            ShowBindingFeedback(draft.HasChanges ? "Defaults restored. Select Save to keep them." : "");
+        if (draft.TryRestoreDefaults(actions, out string error))
+        {
+            draft.Save();
+            ShowBindingFeedback("Defaults restored.");
+        }
         else
             ShowBindingFeedback(error);
         RefreshLabels();

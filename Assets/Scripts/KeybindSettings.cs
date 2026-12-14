@@ -81,7 +81,8 @@ public enum ControlAction
     ManualWire,
     DeleteWireRun,
     InventorySelect,
-    InventoryQuickSelect
+    InventoryQuickSelect,
+    SignalVisibility
 }
 
 public static class KeybindSettings
@@ -99,6 +100,7 @@ public static class KeybindSettings
     private const string FlyDownKey = "Keybind.FlyDown";
     private const string SprintKey = "Keybind.Sprint";
     private const string PauseKey = "Keybind.Pause";
+    private const string SignalVisibilityKey = "Keybind.SignalVisibility";
     private const string PlaceMouseButtonKey = "Keybind.PlaceMouseButton";
     private const string BreakMouseButtonKey = "Keybind.BreakMouseButton";
 
@@ -157,6 +159,7 @@ public static class KeybindSettings
             case ControlAction.DeleteWireRun: return new WireMouseChord { Key = Key.T };
             case ControlAction.InventorySelect: return new WireMouseChord { MouseButton = 0 };
             case ControlAction.InventoryQuickSelect: return new WireMouseChord { MouseButton = 0, Shift = true };
+            case ControlAction.SignalVisibility: return new WireMouseChord { Key = Key.Tab };
             default: throw new ArgumentOutOfRangeException(nameof(action));
         }
     }
@@ -185,6 +188,7 @@ public static class KeybindSettings
             case ControlAction.DeleteWireRun: return "Delete wire run";
             case ControlAction.InventorySelect: return "Inventory select";
             case ControlAction.InventoryQuickSelect: return "Inventory quick select";
+            case ControlAction.SignalVisibility: return "Toggle signal labels";
             default: return action.ToString();
         }
     }
@@ -212,6 +216,7 @@ public static class KeybindSettings
     public static Key FlyDown => KeyOf(ControlAction.Crouch);
     public static Key Sprint => KeyOf(ControlAction.Sprint);
     public static Key Pause => KeyOf(ControlAction.Pause);
+    public static Key SignalVisibility => KeyOf(ControlAction.SignalVisibility);
     /// <summary>Mouse button for Place, or -1 when Place is bound to a key.</summary>
     public static int PlaceMouseButton => MouseButtonOf(ControlAction.Place);
     /// <summary>Mouse button for Break, or -1 when Break is bound to a key.</summary>
@@ -442,6 +447,7 @@ public static class KeybindSettings
         PlayerPrefs.Save();
     }
 
+    public static void ResetAllBindings() => ResetBindings(AllActions);
     public static void ResetWireBindings() => ResetBindings(new[] { ControlAction.ManualWire, ControlAction.DeleteWireRun });
     public static void ResetInventoryBindings() => ResetBindings(new[] { ControlAction.InventorySelect, ControlAction.InventoryQuickSelect });
 
@@ -481,6 +487,7 @@ public static class KeybindSettings
             case ControlAction.Pause: return PauseKey;
             case ControlAction.Place: return PlaceMouseButtonKey;
             case ControlAction.Break: return BreakMouseButtonKey;
+            case ControlAction.SignalVisibility: return SignalVisibilityKey;
             default: return null;
         }
     }
@@ -544,8 +551,8 @@ public static class KeybindSettings
 }
 
 /// <summary>
-/// Unsaved control changes in the Controls menu. Changes reach the game only
-/// through <see cref="Save"/>; leaving the menu without saving discards them.
+/// The Controls menu's working copy of every binding, used to check a change against
+/// the other controls before <see cref="Save"/> writes it to the game's settings.
 /// </summary>
 public sealed class KeybindDraft
 {

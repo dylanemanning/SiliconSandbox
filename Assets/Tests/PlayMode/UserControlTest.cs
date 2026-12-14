@@ -364,14 +364,14 @@ public class ControlsKeybindTests
         yield return null;
     }
 
-    private static Button GetControlsSaveButton(MenuTraversal menu)
+    private static Button GetControlsExitButton(MenuTraversal menu)
     {
         foreach (Button button in menu.settingsControlsPanel.GetComponentsInChildren<Button>(true))
         {
-            if (button.name == "SaveButton") return button;
+            if (button.name == "ExitButton") return button;
         }
 
-        Assert.Fail("The controls page must contain a Save button.");
+        Assert.Fail("The controls page must contain an Exit button.");
         return null;
     }
 
@@ -387,9 +387,7 @@ public class ControlsKeybindTests
         yield return RebindMoveForwardToI(menu);
 
         Assert.AreEqual("I", GetMoveForwardLabel(menu).text);
-        Assert.AreEqual(Key.W, KeybindSettings.MoveForward, "A change applies only after Save.");
-        GetControlsSaveButton(menu).onClick.Invoke();
-        Assert.AreEqual(Key.I, KeybindSettings.MoveForward);
+        Assert.AreEqual(Key.I, KeybindSettings.MoveForward, "A rebinding is saved as soon as it is accepted.");
     }
 
     [UnityTest]
@@ -423,8 +421,7 @@ public class ControlsKeybindTests
         MenuTraversal menu = Object.FindFirstObjectByType<MenuTraversal>();
         yield return RebindMoveForwardToI(menu);
 
-        GetControlsSaveButton(menu).onClick.Invoke();
-        menu.closeSettings();
+        GetControlsExitButton(menu).onClick.Invoke();
         yield return null;
 
         menu.openSettings();
@@ -441,8 +438,7 @@ public class ControlsKeybindTests
         yield return LoadControlsPage();
         MenuTraversal menu = Object.FindFirstObjectByType<MenuTraversal>();
         yield return RebindMoveForwardToI(menu);
-        GetControlsSaveButton(menu).onClick.Invoke();
-        menu.closeSettings();
+        GetControlsExitButton(menu).onClick.Invoke();
 
         WorldSaveSystem.PendingWorldName = "TC_8_" + System.Guid.NewGuid().ToString("N");
         SceneManager.LoadScene(GameplayScene);

@@ -18,7 +18,7 @@ public class ControlsMenuBindingTests : ProjectInputTestFixture
     {
         "Keybind.MoveForward", "Keybind.MoveBackward", "Keybind.MoveLeft", "Keybind.MoveRight",
         "Keybind.Jump", "Keybind.FlyDown", "Keybind.Sprint", "Keybind.Pause",
-        "Keybind.PlaceMouseButton", "Keybind.BreakMouseButton",
+        "Keybind.PlaceMouseButton", "Keybind.BreakMouseButton", "Keybind.SignalVisibility",
         KeybindSettings.InteractBindingPreference, KeybindSettings.ManualWirePreference,
         KeybindSettings.DeleteWireRunPreference, KeybindSettings.InventorySelectPreference,
         KeybindSettings.InventoryQuickSelectPreference
@@ -104,25 +104,45 @@ public class ControlsMenuBindingTests : ProjectInputTestFixture
     }
 
     [UnityTest]
-    public IEnumerator ExitDiscardsUnsavedChangesAndSaveKeepsThem()
+    public IEnumerator RebindingSavesAtOnceAndRestoreDefaultsResetsEveryControl()
     {
         yield return OpenControls();
+        Assert.That(ButtonNamed("RestoreDefaultsButton"), Is.Not.Null);
+        Assert.That(ButtonNamed("ExitButton"), Is.Not.Null);
+        Assert.That(controls.GetComponentsInChildren<Button>(true).Any(b => b.name == "SaveButton"), Is.False, "The Controls page has no Save button.");
+
         yield return Rebind("SpaceButton", keyboard.jKey);
         Assert.That(Label("SpaceButton"), Is.EqualTo("J"));
-        Assert.That(Feedback(), Does.Contain("Save"));
-        Assert.That(KeybindSettings.Jump, Is.EqualTo(Key.Space));
+        Assert.That(KeybindSettings.Jump, Is.EqualTo(Key.J), "A rebinding is saved as soon as it is accepted.");
+        yield return Rebind("SprintButton", keyboard.kKey);
+        yield return Rebind("SignalVisibilityButton", keyboard.f9Key);
+        Assert.That(KeybindSettings.SignalVisibility, Is.EqualTo(Key.F9));
+        yield return Rebind("InventorySelectButton", mouse.middleButton);
 
         ButtonNamed("ExitButton").onClick.Invoke();
-        Assert.That(KeybindSettings.Jump, Is.EqualTo(Key.Space), "Exit must not save.");
+        Assert.That(KeybindSettings.Jump, Is.EqualTo(Key.J), "Exit keeps saved changes.");
         traversal.openSettings();
         yield return null;
-        Assert.That(Label("SpaceButton"), Is.EqualTo("Space"), "Reopening shows the saved controls.");
+        Assert.That(Label("SpaceButton"), Is.EqualTo("J"));
 
-        yield return Rebind("SpaceButton", keyboard.jKey);
-        ButtonNamed("SaveButton").onClick.Invoke();
-        Assert.That(KeybindSettings.Jump, Is.EqualTo(Key.J));
-        ButtonNamed("ExitButton").onClick.Invoke();
-        Assert.That(KeybindSettings.Jump, Is.EqualTo(Key.J));
+        ButtonNamed("RestoreDefaultsButton").onClick.Invoke();
+        foreach (ControlAction action in KeybindSettings.AllActions)
+            Assert.That(KeybindSettings.GetBinding(action), Is.EqualTo(KeybindSettings.DefaultBinding(action)), action.ToString());
+        Assert.That(Label("SpaceButton"), Is.EqualTo("Space"));
+        Assert.That(Label("SprintButton"), Is.EqualTo("LEFTCTRL"));
+        Assert.That(Label("SignalVisibilityButton"), Is.EqualTo("TAB"));
+    }
+
+    [UnityTest]
+    public IEnumerator SignalVisibilityCannotShareAKeyWithAnotherControl()
+    {
+        yield return OpenControls();
+        ButtonNamed("SignalVisibilityButton").onClick.Invoke();
+        yield return null;
+        yield return Tap(keyboard.wKey);
+        Assert.That(Feedback(), Does.Contain("Move forward"));
+        Assert.That(KeybindSettings.SignalVisibility, Is.EqualTo(Key.Tab));
+        yield return Tap(keyboard.escapeKey);
     }
 
     [UnityTest]
@@ -139,7 +159,6 @@ public class ControlsMenuBindingTests : ProjectInputTestFixture
         Assert.That(Label("W Button"), Is.EqualTo("Mouse Forward"));
         yield return Rebind("SprintButton", mouse.middleButton);
         Assert.That(Label("SprintButton"), Is.EqualTo("Middle Click"));
-        ButtonNamed("SaveButton").onClick.Invoke();
 
         Assert.That(KeybindSettings.GetBinding(ControlAction.Place), Is.EqualTo(new WireMouseChord { Key = Key.F }));
         Assert.That(KeybindSettings.GetBinding(ControlAction.Break), Is.EqualTo(new WireMouseChord { Key = Key.G }));

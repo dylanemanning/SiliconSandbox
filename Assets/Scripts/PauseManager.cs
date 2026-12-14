@@ -78,6 +78,7 @@ public class PauseManager : MonoBehaviour
             PackagingWandController.ClosedThisFrame) return;
         // A key being assigned in the Controls menu must not also pause or close it.
         if (ControlsKeybindsMenu.IsCapturingInput) return;
+        if (Player.IsTypingSignalLabel) return;
         if (KeybindSettings.WasPressedThisFrame(ControlAction.Pause))
         {
             TogglePause();

@@ -203,9 +203,7 @@ public class SourceToggleTests : ProjectInputTestFixture
         yield return null;
         yield return Tap(Key.G);
         Assert.That(button.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("G"));
-        Assert.That(KeybindSettings.InteractBinding, Is.EqualTo(KeybindSettings.DefaultInteract), "Unsaved until Save.");
-        ButtonNamed(controls, "SaveButton").onClick.Invoke();
-        Assert.That(KeybindSettings.InteractBinding.Key, Is.EqualTo(Key.G));
+        Assert.That(KeybindSettings.InteractBinding.Key, Is.EqualTo(Key.G), "A rebinding is saved as soon as it is accepted.");
         traversal.closeSettings();
         traversal.openSettings();
         controls.Initialize();

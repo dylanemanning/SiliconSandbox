@@ -36,7 +36,7 @@ public class HotbarManager : MonoBehaviour
     private void Update()
     {
         if (PauseManager.IsPaused || InventoryGrid.IsOpen || InventoryGrid.ClosedThisFrame ||
-            PackagingWandController.IsConfirmationOpen) return;
+            Player.IsTypingSignalLabel || PackagingWandController.IsConfirmationOpen) return;
         if (Keyboard.current == null)
             return;
 
