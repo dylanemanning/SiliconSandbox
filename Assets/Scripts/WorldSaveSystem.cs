@@ -9,6 +9,7 @@ using UnityEngine.SceneManagement;
 public class WorldSaveSystem : MonoBehaviour
 {
     public const int CurrentSaveVersion = 4;
+    private const int ExplicitWireTopologySaveVersion = 3;
     public const string TutorialWorldName = "tutorial";
 
     [Serializable]
@@ -26,6 +27,10 @@ public class WorldSaveSystem : MonoBehaviour
         public int sourceState;
         /// <summary>Set for a placed package: its definition's id.</summary>
         public string packageId;
+        public string signalLabelText;
+        public bool hasSignalLabelAttachment;
+        public Vector3Int signalLabelAttachmentCell;
+        public Vector3Int signalLabelAttachmentFace;
     }
 
     // Read-only compatibility fields for save versions that stored wire joins.
@@ -81,6 +86,8 @@ public class WorldSaveSystem : MonoBehaviour
     [SerializeField] private float autoBackupInterval = WorldBackups.AutoBackupIntervalSeconds;
 
     public string WorldName { get; private set; }
+    /// <summary>The world the main menu's Tutorial button opens. It starts empty every time.</summary>
+    public bool IsTutorialWorld => string.Equals(WorldName, TutorialWorldName, StringComparison.OrdinalIgnoreCase);
     private bool savePending;
     private float saveAt;
     private bool isLoading;
@@ -145,6 +152,9 @@ public class WorldSaveSystem : MonoBehaviour
     private void Start()
     {
         nextAutoBackupAt = Time.unscaledTime + autoBackupInterval;
+        // The tutorial always starts from a fresh world, so the last visit's
+        // blocks don't get in the way of its steps.
+        if (IsTutorialWorld) DeleteSavedWorld(WorldName);
         string filePath = GetSavePath(WorldName);
         if (File.Exists(filePath))
         {
@@ -160,7 +170,7 @@ public class WorldSaveSystem : MonoBehaviour
             SaveNow();
         }
 
-        if (autoBackupInterval > 0f && Time.unscaledTime >= nextAutoBackupAt)
+        if (autoBackupInterval > 0f && !IsTutorialWorld && Time.unscaledTime >= nextAutoBackupAt)
         {
             nextAutoBackupAt = Time.unscaledTime + autoBackupInterval;
             CreateAutoBackup();
@@ -461,6 +471,7 @@ public class WorldSaveSystem : MonoBehaviour
         LogicWireBlock wire = block.GetComponent<LogicWireBlock>();
         LogicSignalSource source = block.GetComponent<LogicSignalSource>();
         PackageBlock package = block.GetComponent<PackageBlock>();
+        SignalLabelBlock label = block.GetComponent<SignalLabelBlock>();
         return new SavedBlock
         {
             prefabName = package != null ? "Package" : GetPrefabName(block.gameObject),
@@ -473,7 +484,11 @@ public class WorldSaveSystem : MonoBehaviour
             hasWireEndpointMask = wire != null,
             wireEndpointMask = wire != null ? wire.EndpointMask : 0,
             hasSourceState = source != null,
-            sourceState = source != null ? source.SignalState : 0
+            sourceState = source != null ? source.SignalState : 0,
+            signalLabelText = label != null ? label.LabelText : null,
+            hasSignalLabelAttachment = label != null && label.HasAttachment,
+            signalLabelAttachmentCell = label != null ? label.AttachmentCell : default,
+            signalLabelAttachmentFace = label != null ? label.AttachmentFace : default
         };
     }
 
@@ -626,7 +641,12 @@ public class WorldSaveSystem : MonoBehaviour
 
             Block savedPrefabBlock = prefab.GetComponent<Block>();
             Vector3Int anchor = Vector3Int.RoundToInt(savedBlock.position);
-            foreach (Vector3Int cell in savedPrefabBlock.OccupiedCells(anchor, savedBlock.rotation))
+            // Blocks that don't occupy grid cells, such as signal labels, sit beside
+            // other blocks and can never overlap them.
+            IEnumerable<Vector3Int> savedCells = savedPrefabBlock.occupiesGrid
+                ? savedPrefabBlock.OccupiedCells(anchor, savedBlock.rotation)
+                : Array.Empty<Vector3Int>();
+            foreach (Vector3Int cell in savedCells)
             {
                 if (!occupiedCells.TryAdd(cell, savedBlock.prefabName))
                 {
@@ -729,6 +749,16 @@ public class WorldSaveSystem : MonoBehaviour
 
             LogicWireBlock savedWire = block.GetComponent<LogicWireBlock>();
             if (savedWire != null) restoredWires.Add(savedWire, savedBlock);
+
+            SignalLabelBlock savedLabel = block.GetComponent<SignalLabelBlock>();
+            if (savedLabel != null)
+            {
+                savedLabel.RestoreState(
+                    savedBlock.signalLabelText,
+                    savedBlock.hasSignalLabelAttachment,
+                    savedBlock.signalLabelAttachmentCell,
+                    savedBlock.signalLabelAttachmentFace);
+            }
         }
 
         RestoreWireTopology(restoredWires, save.version);
@@ -852,7 +882,7 @@ public class WorldSaveSystem : MonoBehaviour
             RestoreLegacyZeroMaskVisuals(restoredWires.Keys);
             return;
         }
-        if (version >= 3) return;
+        if (version >= ExplicitWireTopologySaveVersion) return;
 
         // Version 2 rendered EndpointMask | ConnectionMask. Only reciprocal
         // stored wire joins contributed extra visible arms; a unilateral stale

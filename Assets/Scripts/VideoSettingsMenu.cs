@@ -130,6 +130,54 @@ public class VideoSettingsMenu : MonoBehaviour
         );
     }
 
+    public static void ResetToDefaults()
+    {
+        PlayerPrefs.DeleteKey(BrightnessKey);
+        PlayerPrefs.DeleteKey(ContrastKey);
+        PlayerPrefs.SetInt(FullscreenKey, 0);
+        PlayerPrefs.DeleteKey(ShadowsKey);
+        PlayerPrefs.DeleteKey(FieldOfViewKey);
+        PlayerPrefs.Save();
+        ApplySettings();
+    }
+
+    private void RestoreDefaults()
+    {
+        ResetToDefaults();
+        RefreshControls();
+    }
+
+    private void RefreshControls()
+    {
+        Slider brightness = transform.Find(
+            "VideoSettingsControls/BrightnessRow/BrightnessControl/brightnessSlider").GetComponent<Slider>();
+        Slider contrast = transform.Find(
+            "VideoSettingsControls/ContrastRow/ContrastControl/contrastSlider").GetComponent<Slider>();
+        TMP_Dropdown displayMode = transform.Find(
+            "VideoSettingsControls/Display ModeRow/Display ModeControl/displayModeDropdown")
+            .GetComponent<TMP_Dropdown>();
+        Toggle shadows = transform.Find(
+            "VideoSettingsControls/ShadowsRow/ShadowsControl/shadowsToggle").GetComponent<Toggle>();
+        Slider fieldOfView = transform.Find(
+            "VideoSettingsControls/FOVRow/FOVControl/fovSlider").GetComponent<Slider>();
+
+        brightness.SetValueWithoutNotify(PlayerPrefs.GetFloat(BrightnessKey, DefaultBrightness));
+        contrast.SetValueWithoutNotify(PlayerPrefs.GetFloat(ContrastKey, DefaultContrast));
+        displayMode.SetValueWithoutNotify(PlayerPrefs.GetInt(FullscreenKey, 0));
+        displayMode.RefreshShownValue();
+        shadows.SetIsOnWithoutNotify(PlayerPrefs.GetInt(ShadowsKey, 1) != 0);
+        fieldOfView.SetValueWithoutNotify(PlayerPrefs.GetFloat(FieldOfViewKey, DefaultFieldOfView));
+
+        transform.Find("VideoSettingsControls/BrightnessRow/BrightnessValue")
+            .GetComponent<TMP_Text>().text = Mathf.RoundToInt(brightness.value * 100f) + "%";
+        transform.Find("VideoSettingsControls/ContrastRow/ContrastValue")
+            .GetComponent<TMP_Text>().text = Mathf.RoundToInt(contrast.value * 100f) + "%";
+        transform.Find("VideoSettingsControls/ShadowsRow/ShadowsValue")
+            .GetComponent<TMP_Text>().text = shadows.isOn ? "On" : "Off";
+        transform.Find("VideoSettingsControls/FOVRow/FOVValue")
+            .GetComponent<TMP_Text>().text = Mathf.RoundToInt(fieldOfView.value) + " deg";
+    }
+
     private void BuildControls()
     {
         RectTransform controls = CreateRectTransform("VideoSettingsControls", transform);
@@ -175,7 +223,7 @@ public class VideoSettingsMenu : MonoBehaviour
         actions.anchoredPosition = Vector2.zero;
         actions.sizeDelta = new Vector2(1612f, 972f);
 
-        CreateActionButton(actions, "SaveButton", "Save", SaveSettings, new Vector2(0.28f, 0.03f));
+        CreateActionButton(actions, "RestoreDefaultsButton", "Restore defaults", RestoreDefaults, new Vector2(0.28f, 0.03f));
         CreateActionButton(actions, "ExitButton", "Exit", ExitSettings, new Vector2(0.72f, 0.03f));
     }
 
@@ -188,23 +236,19 @@ public class VideoSettingsMenu : MonoBehaviour
     {
         Button button = CreateButton(buttonName, parent, action);
         LayoutElement buttonLayout = button.gameObject.AddComponent<LayoutElement>();
-        buttonLayout.preferredWidth = 190f;
-        buttonLayout.preferredHeight = 42f;
+        buttonLayout.preferredWidth = 300f;
+        buttonLayout.preferredHeight = 50f;
         RectTransform buttonRect = button.GetComponent<RectTransform>();
         buttonRect.anchorMin = anchor;
         buttonRect.anchorMax = anchor;
         buttonRect.pivot = new Vector2(0.5f, 0.5f);
         buttonRect.anchoredPosition = Vector2.zero;
-        buttonRect.sizeDelta = new Vector2(190f, 42f);
+        buttonRect.sizeDelta = new Vector2(300f, 50f);
 
         TMP_Text buttonText = CreateText("Text", button.transform, 0f, TextAlignmentOptions.Center);
         Stretch(buttonText.rectTransform);
         buttonText.text = label;
-    }
-
-    private static void SaveSettings()
-    {
-        PlayerPrefs.Save();
+        buttonText.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private void ExitSettings()

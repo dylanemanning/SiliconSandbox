@@ -106,10 +106,21 @@ public partial class Player : MonoBehaviour
     {
         CancelWireRoute();
         ResetFlightForDisable();
+        EndSignalLabelTyping(false);
     }
 
     void Update()
     {
+        UpdateSignalLabelInteractInput();
+        if (labelInputConsumedFrame == Time.frameCount) return;
+        if (editingLabelPlayer == this && editingSignalLabel == null)
+            EndSignalLabelTyping(false);
+        if (IsTypingSignalLabel)
+        {
+            ProcessSignalLabelInput();
+            return;
+        }
+
         UpdateWireFeedback();
         bool cancelled = ConsumeWireCancelThisFrame();
         if (PauseManager.IsPaused || InventoryGrid.IsOpen || InventoryGrid.ClosedThisFrame ||
@@ -122,8 +133,14 @@ public partial class Player : MonoBehaviour
 
         bool flightToggled = HandleFlightToggle(
             KeybindSettings.WasPressedThisFrame(KeybindSettings.Jump),
-            Time.unscaledTime
-        );
+            Time.unscaledTime);
+
+        if (KeybindSettings.WasPressedThisFrame(KeybindSettings.SignalVisibility))
+        {
+            bool visible = SignalLabelBlock.ToggleVisibility();
+            SetWireStatus(visible ? "Signal labels visible." : "Signal labels hidden.");
+        }
+
         CheckFall();
         CheckRotation();
         CheckCrouch();
@@ -132,6 +149,7 @@ public partial class Player : MonoBehaviour
         KeepCrouchingPlayerOnEdges();
         CheckJump(flightToggled);
         CheckTargetBlock();
+        if (!cancelled && TryInteractSignalLabel()) return;
 
         bool packagingWandSelected = hotbar != null && hotbar.IsPackagingWandSelected;
         packagingWandController.HandleTool(packagingWandSelected, targetBlock, targetRaycastHit);
@@ -614,7 +632,10 @@ public partial class Player : MonoBehaviour
                     else
                     {
                         var collider = targetBlock.GetComponent<Collider>();
-                        blockHighlighter.transform.position = collider.bounds.center;
+                        if (collider == null) collider = targetBlock.GetComponentInChildren<Collider>();
+                    blockHighlighter.transform.position = collider != null
+                        ? collider.bounds.center
+                        : targetBlock.transform.position;
                         blockHighlighter.transform.rotation = targetBlock.transform.rotation;
                         blockHighlighter.transform.localScale = (Vector3)targetBlock.footprint * 1.02f;
                     }
@@ -664,10 +685,18 @@ public partial class Player : MonoBehaviour
     void TryPlaceBlock() 
     {
         Block selectedBlock = hotbar ? hotbar.SelectedBlock : null;
-        if (targetBlock == null || selectedBlock == null) return;
+        if (selectedBlock == null) return;
 
         Block prefabToPlace = selectedBlock;
         if (prefabToPlace == null) return;
+
+        if (prefabToPlace.GetComponent<SignalLabelBlock>() != null)
+        {
+            TryPlaceSignalLabel(prefabToPlace);
+            return;
+        }
+
+        if (targetBlock == null) return;
 
         if (prefabToPlace.GetComponent<LogicWireBlock>() != null)
         {
