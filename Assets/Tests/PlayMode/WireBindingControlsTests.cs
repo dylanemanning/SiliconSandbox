@@ -6,11 +6,27 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
-public class WireBindingControlsTests : InputTestFixture
+public abstract class ProjectInputTestFixture : InputTestFixture
+{
+    public override void Setup()
+    {
+        foreach (var module in Object.FindObjectsByType<InputSystemUIInputModule>(
+                     FindObjectsInactive.Exclude,
+                     FindObjectsSortMode.None))
+            module.enabled = false;
+
+        base.Setup();
+        // The application does not opt into this experimental cache; InputTestFixture does.
+        InputSystem.settings.SetInternalFeatureFlag("USE_READ_VALUE_CACHING", false);
+    }
+}
+
+public class WireBindingControlsTests : ProjectInputTestFixture
 {
     private Keyboard keyboard;
     private Mouse mouse;
@@ -96,12 +112,14 @@ public class WireBindingControlsTests : InputTestFixture
             Assert.That(caption.textInfo.lineCount, Is.EqualTo(1), name + " caption must not overlap adjacent rows.");
             Assert.That(caption.isTextOverflowing, Is.False, name + " caption must fit its row.");
         }
-        string screenshotDirectory = Path.Combine(
-            Application.isEditor ? Directory.GetParent(Application.dataPath).FullName : Application.dataPath,
+        string screenshotPath = Path.Combine(
+            Application.dataPath,
             "Builds",
-            "WireRouting");
-        Directory.CreateDirectory(screenshotDirectory);
-        ScreenCapture.CaptureScreenshot(Path.Combine(screenshotDirectory, "wire-controls.png"));
+            "WireRouting",
+            "wire-controls.png"
+        );
+        Directory.CreateDirectory(Path.GetDirectoryName(screenshotPath));
+        ScreenCapture.CaptureScreenshot(screenshotPath);
         yield return null;
         yield return null;
         LogAssert.NoUnexpectedReceived();

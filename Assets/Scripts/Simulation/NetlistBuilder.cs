@@ -165,22 +165,25 @@ public static partial class NetlistBuilder
             CircuitPart part = parts[nodeParts[node]];
             foreach (PartPort port in PortsOf(part))
             {
-                if (partAt.TryGetValue(port.FacingCell, out int other) && networkOfPart[other] >= 0)
+                if (partAt.TryGetValue(port.FacingCell, out int other))
                 {
                     int network = networkOfPart[other];
-                    Vector3Int face = port.OnCell - port.FacingCell;
-                    if (!WireExposes(parts[other], face)) continue;
-                    if (port.IsOutput)
+                    if (network >= 0)
                     {
-                        drivers[network].Add(node);
+                        Vector3Int face = port.OnCell - port.FacingCell;
+                        if (!WireExposes(parts[other], face)) continue;
+                        if (port.IsOutput)
+                        {
+                            drivers[network].Add(node);
+                        }
+                        else if (!sinks[network].Contains((node, port.Pin)))
+                        {
+                            // A source or LED can touch one network on several faces;
+                            // it is still one terminal.
+                            sinks[network].Add((node, port.Pin));
+                        }
+                        continue;
                     }
-                    else if (!sinks[network].Contains((node, port.Pin)))
-                    {
-                        // A source or LED can touch one network on several faces;
-                        // it is still one terminal.
-                        sinks[network].Add((node, port.Pin));
-                    }
-                    continue;
                 }
 
                 if (!port.IsOutput || !inputsAtCell.TryGetValue(port.FacingCell, out var facing)) continue;
