@@ -16,6 +16,10 @@ public class SourceToggleTests : InputTestFixture
     private LogicSignalSource source;
     private bool hadInteractBinding;
     private string previousInteractBinding;
+    private bool hadPlaceMouseButton;
+    private int previousPlaceMouseButton;
+    private bool hadBreakMouseButton;
+    private int previousBreakMouseButton;
 
     public override void Setup()
     {
@@ -24,13 +28,23 @@ public class SourceToggleTests : InputTestFixture
         mouse = InputSystem.AddDevice<Mouse>();
         hadInteractBinding = PlayerPrefs.HasKey(KeybindSettings.InteractBindingPreference);
         previousInteractBinding = PlayerPrefs.GetString(KeybindSettings.InteractBindingPreference);
+        hadPlaceMouseButton = PlayerPrefs.HasKey("Keybind.PlaceMouseButton");
+        previousPlaceMouseButton = PlayerPrefs.GetInt("Keybind.PlaceMouseButton");
+        hadBreakMouseButton = PlayerPrefs.HasKey("Keybind.BreakMouseButton");
+        previousBreakMouseButton = PlayerPrefs.GetInt("Keybind.BreakMouseButton");
         PlayerPrefs.DeleteKey(KeybindSettings.InteractBindingPreference);
+        PlayerPrefs.DeleteKey("Keybind.PlaceMouseButton");
+        PlayerPrefs.DeleteKey("Keybind.BreakMouseButton");
     }
 
     public override void TearDown()
     {
         if (hadInteractBinding) PlayerPrefs.SetString(KeybindSettings.InteractBindingPreference, previousInteractBinding);
         else PlayerPrefs.DeleteKey(KeybindSettings.InteractBindingPreference);
+        if (hadPlaceMouseButton) PlayerPrefs.SetInt("Keybind.PlaceMouseButton", previousPlaceMouseButton);
+        else PlayerPrefs.DeleteKey("Keybind.PlaceMouseButton");
+        if (hadBreakMouseButton) PlayerPrefs.SetInt("Keybind.BreakMouseButton", previousBreakMouseButton);
+        else PlayerPrefs.DeleteKey("Keybind.BreakMouseButton");
         PlayerPrefs.Save();
         base.TearDown();
     }
@@ -128,10 +142,25 @@ public class SourceToggleTests : InputTestFixture
         Object.FindFirstObjectByType<PauseManager>().ResumeGame();
         yield return null;
 
-        // Keep the view still while crouching so the click aims at the same source.
-        Object.FindFirstObjectByType<Player>().crouchEyeHeightScale = 1f;
+        // Re-locking the cursor can change the aim, so reacquire the synthetic target.
+        var player = Object.FindFirstObjectByType<Player>();
+        player.crouchEyeHeightScale = 1f;
+        Set(mouse.delta, Vector2.zero);
         Press(keyboard.leftShiftKey);
         yield return null;
+        Set(mouse.delta, Vector2.zero);
+        yield return null;
+        var ray = player.cameraSettings.camera.ViewportPointToRay(new Vector3(.5f, .5f, 0));
+        Block sourceBlock = source.GetComponent<Block>();
+        sourceBlock.UnregisterCells();
+        source.transform.position = Vector3Int.RoundToInt(ray.GetPoint(4));
+        sourceBlock.RegisterCells();
+        Physics.SyncTransforms();
+        yield return null;
+        ray = player.cameraSettings.camera.ViewportPointToRay(new Vector3(.5f, .5f, 0));
+        Assert.That(Physics.Raycast(ray, out var hit, player.reachDistance), Is.True);
+        Assert.That(hit.collider.GetComponentInParent<LogicSignalSource>(), Is.EqualTo(source),
+            "The crouch click must still target the source.");
         yield return Click(mouse.rightButton);
         Assert.That(source.SignalState, Is.EqualTo(0), "Shift + right click must not toggle a source.");
         Assert.That(Object.FindObjectsByType<Block>(FindObjectsSortMode.None).Length, Is.EqualTo(count + 1),

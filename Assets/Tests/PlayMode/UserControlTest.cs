@@ -323,11 +323,13 @@ public class ControlsKeybindTests : InputTestFixture
 
     private static Button GetMoveForwardButton(MenuTraversal menu)
     {
-        Transform buttonTransform = menu.settingsControlsPanel.transform.Find(
-            "RuntimeKeybindsPrototype/MoveForwardRow/W Button"
-        );
-        Assert.IsNotNull(buttonTransform, "The controls page must show the Move Forward binding.");
-        return buttonTransform.GetComponent<Button>();
+        foreach (Button button in menu.settingsControlsPanel.GetComponentsInChildren<Button>(true))
+        {
+            if (button.name == "W Button") return button;
+        }
+
+        Assert.Fail("The controls page must show the Move Forward binding.");
+        return null;
     }
 
     private static TMP_Text GetMoveForwardLabel(MenuTraversal menu)
