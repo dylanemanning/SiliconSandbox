@@ -9,7 +9,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 100000000000000002}
-  - component: {fileID: 100000000000000003}
   - component: {fileID: 100000000000000004}
   m_Layer: 0
   m_Name: Signal Label
@@ -33,26 +32,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &100000000000000003
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 100000000000000001}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 07afa1191a3254144aa400bb82d4934a, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::Block
-  durabilitySeconds: 0.05
-  breakingParticlesPrefab: {fileID: 0}
-  breakable: 1
-  placementGridSize: 1
-  footprintSize: {x: 1, y: 1, z: 1}
-  isGround: 0
-  occupiesGrid: 0
-  footprint: {x: 1, y: 1, z: 1}
 --- !u!114 &100000000000000004
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -65,6 +44,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8fbd8931f9624a8489da1572c1a6d263, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::SignalLabelBlock
+  durabilitySeconds: 0.05
+  breakingParticlesPrefab: {fileID: 0}
+  breakable: 1
+  placementGridSize: 1
+  footprintSize: {x: 1, y: 1, z: 1}
+  isGround: 0
+  occupiesGrid: 0
+  footprint: {x: 1, y: 1, z: 1}
   labelText:
   hasAttachment: 0
   attachmentCell: {x: 0, y: 0, z: 0}

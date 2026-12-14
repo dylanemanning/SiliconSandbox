@@ -40,7 +40,11 @@ public class InventoryCatalogTests
         Assert.That(Catalog.Items.Count(i=>i.Id=="constant_signal"),Is.EqualTo(1));
         var label = Catalog.Items.Single(i=>i.Id=="signal_label");
         Assert.That(label.DisplayName,Is.EqualTo("Signal Label"));
-        Assert.That(label.Prefab.GetComponent<Block>().occupiesGrid,Is.False);
+        // The catalog must reference the label's own component, and the prefab must
+        // carry only one Block, or every label would be saved twice.
+        Assert.That(label.Prefab,Is.InstanceOf<SignalLabelBlock>());
+        Assert.That(label.Prefab.GetComponents<Block>().Length,Is.EqualTo(1));
+        Assert.That(label.Prefab.occupiesGrid,Is.False);
     }
 
     [Test]

@@ -636,7 +636,12 @@ public class WorldSaveSystem : MonoBehaviour
 
             Block savedPrefabBlock = prefab.GetComponent<Block>();
             Vector3Int anchor = Vector3Int.RoundToInt(savedBlock.position);
-            foreach (Vector3Int cell in savedPrefabBlock.OccupiedCells(anchor, savedBlock.rotation))
+            // Blocks that don't occupy grid cells, such as signal labels, sit beside
+            // other blocks and can never overlap them.
+            IEnumerable<Vector3Int> savedCells = savedPrefabBlock.occupiesGrid
+                ? savedPrefabBlock.OccupiedCells(anchor, savedBlock.rotation)
+                : Array.Empty<Vector3Int>();
+            foreach (Vector3Int cell in savedCells)
             {
                 if (!occupiedCells.TryAdd(cell, savedBlock.prefabName))
                 {

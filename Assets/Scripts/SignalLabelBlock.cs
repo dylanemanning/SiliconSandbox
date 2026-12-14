@@ -29,6 +29,8 @@ public class SignalLabelBlock : Block
 
     private void Awake()
     {
+        // Labels float beside the wire or pin they describe, so they never reserve a grid cell.
+        occupiesGrid = false;
         CreateVisuals();
         RefreshText();
         ApplyVisibility();

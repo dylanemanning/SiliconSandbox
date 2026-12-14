@@ -185,6 +185,50 @@ public class SignalLabelInteractionTests : InputTestFixture
     }
 
     [UnityTest]
+    public IEnumerator SavedLabelReloadsOnceWithItsTextAndAttachment()
+    {
+        yield return LoadGameplay();
+        // WorldSaveSystem clears PendingWorldName once it has read it.
+        string world = WorldSaveSystem.Instance.WorldName;
+        try
+        {
+            var inventory = Object.FindFirstObjectByType<InventoryGrid>();
+            var labelPrefab = inventory.Catalog.Items.Single(item => item.Id == "signal_label").Prefab;
+            var blockPrefab = inventory.Catalog.Items.Single(item => item.Prefab != null && item.Prefab.name == "Block").Prefab;
+            Assert.That(labelPrefab.GetComponents<Block>(), Has.Length.EqualTo(1));
+            Assert.That(labelPrefab.occupiesGrid, Is.False);
+
+            // The label's position rounds to the same cell as the block, which a
+            // label is allowed to share because it occupies no grid cell.
+            var cell = new Vector3Int(40, 6, 40);
+            Object.Instantiate(blockPrefab, cell, Quaternion.identity);
+            var label = Object.Instantiate(labelPrefab, (Vector3)cell + new Vector3(0.2f, 0.2f, 0f), Quaternion.identity)
+                .GetComponent<SignalLabelBlock>();
+            label.SetLabelText("CLK");
+            label.SetAttachment(cell, Vector3Int.up);
+            yield return null;
+            WorldSaveSystem.Instance.SaveNow();
+
+            yield return SceneManager.LoadSceneAsync("EmptyScene");
+            WorldSaveSystem.PendingWorldName = world;
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            for (int i = 0; i < 8; i++) yield return null;
+
+            var labels = Object.FindObjectsByType<SignalLabelBlock>(FindObjectsSortMode.None);
+            Assert.That(labels, Has.Length.EqualTo(1));
+            Assert.That(labels[0].LabelText, Is.EqualTo("CLK"));
+            Assert.That(labels[0].HasAttachment, Is.True);
+            Assert.That(labels[0].AttachmentCell, Is.EqualTo(cell));
+            Assert.That(labels[0].AttachmentFace, Is.EqualTo(Vector3Int.up));
+            Assert.That(Block.IsCellOccupied(cell), Is.True);
+            Assert.That(Object.FindObjectsByType<Block>(FindObjectsSortMode.None)
+                .Count(block => Vector3Int.RoundToInt(block.transform.position) == cell && block.occupiesGrid), Is.EqualTo(1));
+            LogAssert.NoUnexpectedReceived();
+        }
+        finally { WorldSaveSystem.DeleteSavedWorld(world); }
+    }
+
+    [UnityTest]
     public IEnumerator TabHidesEveryLabelAndDisablesItsInteractionCollider()
     {
         yield return LoadGameplay();
