@@ -204,7 +204,6 @@ public class SourceToggleTests : ProjectInputTestFixture
         yield return Tap(Key.G);
         Assert.That(KeybindSettings.InteractBinding.Key, Is.EqualTo(Key.G));
         Assert.That(button.GetComponentInChildren<TMP_Text>().text, Is.EqualTo("G"));
-        ButtonNamed(controls, "SaveButton").onClick.Invoke();
         traversal.closeSettings();
         traversal.openSettings();
         controls.Initialize();

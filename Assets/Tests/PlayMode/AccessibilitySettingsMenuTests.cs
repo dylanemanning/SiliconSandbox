@@ -13,7 +13,12 @@ public class AccessibilitySettingsMenuTests
         AccessibilitySettings.ColorblindModeKey,
         AccessibilitySettings.MouseSensitivityKey,
         AccessibilitySettings.FontSizeKey,
-        AccessibilitySettings.DyslexiaFriendlyTypefaceKey
+        AccessibilitySettings.DyslexiaFriendlyTypefaceKey,
+        "Video.Brightness",
+        "Video.Contrast",
+        "Video.Fullscreen",
+        "Video.Shadows",
+        "Video.FieldOfView"
     };
 
     private bool[] hadPreference;
@@ -204,6 +209,56 @@ public class AccessibilitySettingsMenuTests
         yield return null;
     }
 
+    [UnityTest]
+    public IEnumerator EachSettingsPageRestoresOnlyItsOwnDefaults()
+    {
+        PlayerPrefs.SetInt(AccessibilitySettings.ColorblindModeKey, 1);
+        PlayerPrefs.SetFloat(AccessibilitySettings.MouseSensitivityKey, 2f);
+        PlayerPrefs.SetInt(AccessibilitySettings.FontSizeKey, 2);
+        PlayerPrefs.SetInt(AccessibilitySettings.DyslexiaFriendlyTypefaceKey, 1);
+        PlayerPrefs.SetFloat("Video.Brightness", 1.5f);
+        PlayerPrefs.SetFloat("Video.Contrast", 1.5f);
+        PlayerPrefs.SetInt("Video.Fullscreen", 1);
+        PlayerPrefs.SetInt("Video.Shadows", 0);
+        PlayerPrefs.SetFloat("Video.FieldOfView", 90f);
+
+        MenuTraversal menu = Object.FindFirstObjectByType<MenuTraversal>();
+        Assert.IsNotNull(menu);
+        menu.openSettings();
+        menu.openVideoTab();
+        menu.settingsVideoPanel.transform.Find("VideoSettingsActions/RestoreDefaultsButton")
+            .GetComponent<Button>().onClick.Invoke();
+
+        Assert.AreEqual(1f, PlayerPrefs.GetFloat("Video.Brightness", 1f));
+        Assert.AreEqual(1f, PlayerPrefs.GetFloat("Video.Contrast", 1f));
+        Assert.AreEqual(0, PlayerPrefs.GetInt("Video.Fullscreen", 0));
+        Assert.AreEqual(1, PlayerPrefs.GetInt("Video.Shadows", 1));
+        Assert.AreEqual(60f, PlayerPrefs.GetFloat("Video.FieldOfView", 60f));
+        Assert.AreEqual(1, PlayerPrefs.GetInt(AccessibilitySettings.ColorblindModeKey));
+        Assert.AreEqual(2f, PlayerPrefs.GetFloat(AccessibilitySettings.MouseSensitivityKey));
+
+        menu.openAccessibilityTab();
+        menu.settingsAccessibilityPanel.transform.Find("AccessibilitySettingsActions/RestoreDefaultsButton")
+            .GetComponent<Button>().onClick.Invoke();
+
+        Assert.AreEqual(0, PlayerPrefs.GetInt(AccessibilitySettings.ColorblindModeKey, 0));
+        Assert.AreEqual(1f, PlayerPrefs.GetFloat(AccessibilitySettings.MouseSensitivityKey, 1f));
+        Assert.AreEqual(1, PlayerPrefs.GetInt(AccessibilitySettings.FontSizeKey, 1));
+        Assert.AreEqual(0, PlayerPrefs.GetInt(AccessibilitySettings.DyslexiaFriendlyTypefaceKey, 0));
+        Assert.AreEqual(1f, PlayerPrefs.GetFloat("Video.Brightness", 1f));
+        Assert.AreEqual(60f, PlayerPrefs.GetFloat("Video.FieldOfView", 60f));
+        Assert.IsFalse(menu.settingsAccessibilityPanel.transform.Find(
+            "AccessibilitySettingsControls/Colorblind ModeRow/Colorblind ModeControl/colorblindModeToggle")
+            .GetComponent<Toggle>().isOn);
+        Assert.AreEqual(1f, menu.settingsAccessibilityPanel.transform.Find(
+            "AccessibilitySettingsControls/Mouse SensitivityRow/Mouse SensitivityControl/mouseSensitivitySlider")
+            .GetComponent<Slider>().value);
+        Assert.AreEqual(1, menu.settingsAccessibilityPanel.transform.Find(
+            "AccessibilitySettingsControls/Font SizeRow/Font SizeControl/fontSizeDropdown")
+            .GetComponent<TMP_Dropdown>().value);
+        yield return null;
+    }
+
     private static void AssertButtonsMatchControls(Transform controlsActions, Transform settingsActions)
     {
         Assert.IsNotNull(settingsActions);
@@ -211,7 +266,7 @@ public class AccessibilitySettingsMenuTests
         RectTransform settingsActionsRect = settingsActions.GetComponent<RectTransform>();
         Assert.AreEqual(controlsActionsRect.sizeDelta, settingsActionsRect.sizeDelta);
 
-        foreach (string buttonName in new[] { "SaveButton", "ExitButton" })
+        foreach (string buttonName in new[] { "RestoreDefaultsButton", "ExitButton" })
         {
             RectTransform controlsButton = controlsActions.Find(buttonName).GetComponent<RectTransform>();
             RectTransform settingsButton = settingsActions.Find(buttonName).GetComponent<RectTransform>();
@@ -223,6 +278,20 @@ public class AccessibilitySettingsMenuTests
                 settingsButton.anchoredPosition,
                 buttonName + " anchored position");
             Assert.AreEqual(controlsButton.sizeDelta, settingsButton.sizeDelta, buttonName + " size");
+            Assert.AreEqual(new Vector2(300f, 50f), controlsButton.sizeDelta, buttonName + " dimensions");
+
+            TMP_Text controlsText = controlsActions.Find(buttonName)
+                .GetComponentInChildren<TMP_Text>(true);
+            TMP_Text settingsText = settingsActions.Find(buttonName)
+                .GetComponentInChildren<TMP_Text>(true);
+            Assert.AreSame(controlsText.font, settingsText.font, buttonName + " font");
+            Assert.AreEqual(controlsText.fontSize, settingsText.fontSize, buttonName + " font size");
+            Assert.AreEqual(TextWrappingModes.NoWrap, controlsText.textWrappingMode, buttonName + " controls wrapping");
+            Assert.AreEqual(TextWrappingModes.NoWrap, settingsText.textWrappingMode, buttonName + " settings wrapping");
+            controlsText.ForceMeshUpdate(true, true);
+            settingsText.ForceMeshUpdate(true, true);
+            Assert.AreEqual(1, controlsText.textInfo.lineCount, buttonName + " controls line count");
+            Assert.AreEqual(1, settingsText.textInfo.lineCount, buttonName + " settings line count");
         }
     }
 
@@ -262,7 +331,7 @@ public class AccessibilitySettingsMenuTests
             {
                 PlayerPrefs.DeleteKey(PreferenceKeys[index]);
             }
-            else if (index == 1)
+            else if (!IsIntegerPreference(PreferenceKeys[index]))
             {
                 PlayerPrefs.SetFloat(PreferenceKeys[index], floatPreferences[index]);
             }
@@ -273,5 +342,14 @@ public class AccessibilitySettingsMenuTests
         }
 
         PlayerPrefs.Save();
+    }
+
+    private static bool IsIntegerPreference(string key)
+    {
+        return key == AccessibilitySettings.ColorblindModeKey ||
+            key == AccessibilitySettings.FontSizeKey ||
+            key == AccessibilitySettings.DyslexiaFriendlyTypefaceKey ||
+            key == "Video.Fullscreen" ||
+            key == "Video.Shadows";
     }
 }

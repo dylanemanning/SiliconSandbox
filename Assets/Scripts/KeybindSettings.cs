@@ -51,6 +51,7 @@ public static class KeybindSettings
     private const string SprintKey = "Keybind.Sprint";
     private const string PauseKey = "Keybind.Pause";
     public const string InteractBindingPreference = "Keybind.InteractBinding";
+    private const string SignalVisibilityKey = "Keybind.SignalVisibility";
     private const string PlaceMouseButtonKey = "Keybind.PlaceMouseButton";
     private const string BreakMouseButtonKey = "Keybind.BreakMouseButton";
 
@@ -116,6 +117,7 @@ public static class KeybindSettings
         PlayerPrefs.DeleteKey(InventoryQuickSelectPreference);
         PlayerPrefs.Save();
     }
+    public static Key SignalVisibility => GetKey(SignalVisibilityKey, Key.Tab);
     public static int PlaceMouseButton => PlayerPrefs.GetInt(PlaceMouseButtonKey, 1);
     public static int BreakMouseButton => PlayerPrefs.GetInt(BreakMouseButtonKey, 0);
     public static WireMouseChord ManualWireBinding => LoadWireBinding(ManualWirePreference, DefaultManualWire);
@@ -153,6 +155,24 @@ public static class KeybindSettings
         PlayerPrefs.Save();
     }
 
+    public static void ResetAllBindings()
+    {
+        PlayerPrefs.DeleteKey(ManualWirePreference);
+        PlayerPrefs.DeleteKey(DeleteWireRunPreference);
+        PlayerPrefs.DeleteKey(MoveForwardKey);
+        PlayerPrefs.DeleteKey(MoveBackwardKey);
+        PlayerPrefs.DeleteKey(MoveLeftKey);
+        PlayerPrefs.DeleteKey(MoveRightKey);
+        PlayerPrefs.DeleteKey(JumpKey);
+        PlayerPrefs.DeleteKey(FlyDownKey);
+        PlayerPrefs.DeleteKey(PauseKey);
+        PlayerPrefs.DeleteKey(InteractBindingPreference);
+        PlayerPrefs.DeleteKey(SignalVisibilityKey);
+        PlayerPrefs.DeleteKey(PlaceMouseButtonKey);
+        PlayerPrefs.DeleteKey(BreakMouseButtonKey);
+        PlayerPrefs.Save();
+    }
+
     public static bool IsWirePrimaryKey(Key key) => ManualWireBinding.Key == key || DeleteWireRunBinding.Key == key;
 
     private static bool IsValidWireBinding(WireMouseChord binding)
@@ -162,7 +182,8 @@ public static class KeybindSettings
         {
             Key key = binding.Key;
             return key != MoveForward && key != MoveBackward && key != MoveLeft && key != MoveRight &&
-                key != Jump && key != FlyDown && key != Sprint && key != Pause && key != InteractBinding.Key && key != Key.Escape && key != Key.E &&
+                key != Jump && key != FlyDown && key != Sprint && key != Pause && key != InteractBinding.Key && key != SignalVisibility &&
+                key != Key.Escape && key != Key.E &&
                 key != Key.Enter && key != Key.NumpadEnter && !(key >= Key.Digit1 && key <= Key.Digit9);
         }
         if (binding.MouseButton < 0 || binding.MouseButton > 2) return false;
@@ -288,11 +309,6 @@ public static class KeybindSettings
         }
         SetMouseButton(settingKey, button);
         return true;
-    }
-
-    public static void Save()
-    {
-        PlayerPrefs.Save();
     }
 
     private static Key GetKey(string settingKey, Key defaultKey)
