@@ -9,6 +9,7 @@ directories by category so files are easy to locate rather than unsorted at the 
 | File | Purpose |
 | --- | --- |
 | `Verification Test Inventory.md` | The full inventory of verification tests (TC-1.x – TC-10.x), their owners, tooling, automation status and evidence. Maintained throughout the semester. |
+| `RVTM.md` | Requirements Verification Traceability Matrix: each requirement, the test cases that verify it, and their current result and evidence. |
 | `ManualTestCaseTemplate.md` | Template for documenting a manually executed test case. |
 | `RCATemplate.md` | Template for a root cause analysis and postmortem. |
 | `TC-*.md` | Completed manual test reports, named by the test case they execute. |
