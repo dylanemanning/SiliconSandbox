@@ -145,6 +145,23 @@ public sealed class Netlist
     /// </summary>
     public List<string> Warnings = new List<string>();
 
+    /// <summary>
+    /// Extra drivers of LED (Output) nodes beyond the one the engine wires to the
+    /// LED's single input. An LED shows the OR of all of them, so it lights when any
+    /// of its inputs is on. LEDs drive nothing, so this is applied after evaluation.
+    /// </summary>
+    public List<(int led, int driver)> ExtraOutputFeeds = new List<(int, int)>();
+
+    /// <summary>Values of sources captured inside packages, by node. They have no block of their own.</summary>
+    public Dictionary<int, int> FixedSourceStates = new Dictionary<int, int>();
+
+    /// <summary>The node whose value each top-level package pin shows, or -1 when nothing drives it.</summary>
+    public List<(PackageBlock block, int port, int node)> PackagePorts = new List<(PackageBlock, int, int)>();
+
+    /// <summary>The parts and cell lookup the netlist was built from, when the caller keeps them (packaging analysis).</summary>
+    public IReadOnlyList<CircuitPart> PartList;
+    public Dictionary<Vector3Int, int> CellToPart;
+
     public int NodeCount => Nodes.Length;
 
     /// <summary>The block behind a node. Only valid when built from blocks.</summary>

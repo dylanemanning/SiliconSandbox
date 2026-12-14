@@ -21,7 +21,7 @@ internal static class TestMouseBindings
     }
 }
 
-public class InventoryGridTests : InputTestFixture
+public class InventoryGridTests : ProjectInputTestFixture
 {
     private Keyboard keyboard;
     private Mouse mouse;

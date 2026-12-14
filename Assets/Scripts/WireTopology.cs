@@ -24,8 +24,8 @@ public static class WireTopology
     {
         if (first == null || second == null) return;
         Vector3Int direction = second.GridPosition - first.GridPosition;
-        RemoveArm(first, LogicWireBlock.GetDirectionBit(direction));
-        RemoveArm(second, LogicWireBlock.GetDirectionBit(-direction));
+        first.SetEndpointMask(first.EndpointMask & ~LogicWireBlock.GetDirectionBit(direction));
+        second.SetEndpointMask(second.EndpointMask & ~LogicWireBlock.GetDirectionBit(-direction));
     }
 
     /// <summary>Extend visible geometry to one selected, outward-facing component pin.</summary>
@@ -39,6 +39,19 @@ public static class WireTopology
         return true;
     }
 
+    /// <summary>
+    /// A wire is always a whole block. One with a single arm would stop in the middle
+    /// of its cell, so it runs straight through to the far side instead, where it
+    /// connects to whatever faces it there.
+    /// </summary>
+    public static int WholeMask(int mask)
+    {
+        bool singleArm = mask != 0 && (mask & (mask - 1)) == 0;
+        if (!singleArm) return mask;
+        // Bits come in opposite pairs: +X/-X, +Y/-Y, +Z/-Z.
+        return (mask & 0b010101) != 0 ? mask | mask << 1 : mask | mask >> 1;
+    }
+
     /// <summary>Trim touching neighbor arms before deleting that one wire.</summary>
     public static void Detach(LogicWireBlock wire)
     {
@@ -50,7 +63,6 @@ public static class WireTopology
             if (wire.ConnectsTo(neighbor, cell))
             {
                 RemoveArm(neighbor, bit);
-                PruneEmptyWire(neighbor);
             }
         }
     }
@@ -128,7 +140,6 @@ public static class WireTopology
                 if (wire.ConnectsTo(neighbor, cell))
                 {
                     RemoveArm(neighbor, bit);
-                    PruneEmptyWire(neighbor);
                 }
             }
         }
@@ -142,16 +153,13 @@ public static class WireTopology
         return run.Count;
     }
 
+    // Trims a junction's arm to a deleted wire. A wire that would be left with less
+    // than a whole block keeps its shape, with that end open for a new connection.
     private static void RemoveArm(LogicWireBlock wire, int bit)
     {
-        wire.SetEndpointMask(wire.EndpointMask & ~bit);
-    }
-
-    private static void PruneEmptyWire(LogicWireBlock wire)
-    {
-        if (wire.EndpointMask != 0) return;
-        Block block = wire.GetComponent<Block>();
-        if (block == null || block.breakable) DestroyWire(wire);
+        int remaining = wire.EndpointMask & ~bit;
+        bool atLeastTwoArms = (remaining & (remaining - 1)) != 0;
+        wire.SetEndpointMask(atLeastTwoArms ? remaining : WholeMask(wire.EndpointMask));
     }
 
     private static void DestroyWire(LogicWireBlock wire)
