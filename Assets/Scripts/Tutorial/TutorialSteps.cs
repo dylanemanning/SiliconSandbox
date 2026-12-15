@@ -299,6 +299,15 @@ public static class TutorialSteps
                  $"• {K(k.Pause)} or {K(k.Break)} cancels a wire you have started.",
             (now, start) => now.PlayerLedLit),
 
+        new TutorialStep("Wire colors",
+            k => "A wire's color shows the signal on it:\n" +
+                 "• Gray: OFF.\n" +
+                 "• Yellow: ON.\n" +
+                 "• Dark red: an error. Two sources or gate outputs are driving the same wire, so the wire can't " +
+                 "tell which signal to carry. Give each one its own wire and join them through a gate such as OR or AND.\n\n" +
+                 $"Break a wire with {K(k.Break)}, just like any other block.\n\n" +
+                 $"Press {K("Enter")} to continue."),
+
         new TutorialStep("Lay a straight wire",
             k => $"With the Wire selected, look at a block face, hold {K(k.ManualWire)} and turn to sweep " +
                  "along the row you want. Let go to place a straight row of wire.",
@@ -334,7 +343,10 @@ public static class TutorialSteps
             k => $"With the wand, press {K(k.Place)} on one corner of a circuit and then on the opposite corner. " +
                  "Try one gate from the row with its wires, leaving its switches and LED outside the box.\n\n" +
                  "In the window that opens, name the package, rename or move its pins, and choose Create package. " +
-                 $"The new block appears in your inventory. {K(k.Break)} clears a corner you picked.",
+                 "The new block appears in your inventory.\n" +
+                 "• Box not right? Choose Back instead: the window closes and your first corner stays, so pick a " +
+                 "different second corner to resize the box.\n" +
+                 $"• {K(k.Break)} clears the corners you picked, to stop packaging.",
             Gained(t => t.PackagesCreated, 1)),
 
         new TutorialStep("Pause menu",

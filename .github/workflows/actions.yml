@@ -334,6 +334,12 @@ jobs:
           fi
 
           if git branch -r --contains "$GITHUB_SHA" --format='%(refname:short)' | grep -Eq '^origin/(main|dev)$'; then
+            # The game shows Project Settings > Player > Version, so it must match the tag.
+            version=$(sed -n 's/^  bundleVersion: *//p' ProjectSettings/ProjectSettings.asset | tr -d '\r')
+            if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+              echo "::error file=ProjectSettings/ProjectSettings.asset::The Player version is '$version' but the tag is '$GITHUB_REF_NAME'. Set Project Settings > Player > Version to '${GITHUB_REF_NAME#v}', then tag that commit."
+              exit 1
+            fi
             echo "eligible=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::Ignoring tag '$GITHUB_REF_NAME'; its commit is not on main or dev."

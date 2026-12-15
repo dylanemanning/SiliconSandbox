@@ -39,7 +39,7 @@ public class TutorialTests
                      "look around", "Walk", "jump", "run", "crouch", "flying", "hotbar", "inventory",
                      "Building Block", "breaks", "Constant Signal", "LED", "Wire", "straight row", "Delete",
                      "gate", "Clock", "Packaging wand", "package", "pause menu", "tick speed", "Settings",
-                     "Backups", "Save & Exit",
+                     "Backups", "Save & Exit", "Gray", "Yellow", "error", "Back",
                  })
             StringAssert.Contains(topic.ToLowerInvariant(), all.ToLowerInvariant());
     }
@@ -146,6 +146,28 @@ public class TutorialTests
         StringAssert.Contains(TutorialSteps.K("Mouse Forward"), steps[IndexOf(steps, "Break a block")].Body(keys));
         StringAssert.Contains(TutorialSteps.K("Mouse Back"), steps[IndexOf(steps, "Jump")].Body(keys));
     });
+
+    [Test]
+    public void WireColorsStep_ExplainsOffOnAndErrorWires()
+    {
+        var steps = TutorialSteps.Create();
+        int colors = IndexOf(steps, "Wire colors");
+        Assert.That(colors, Is.GreaterThan(IndexOf(steps, "Connect with a wire")));
+        Assert.That(steps[colors].IsInfo, Is.True);
+        string body = steps[colors].Body(new TutorialKeys { Break = "B-BUTTON" });
+        foreach (string text in new[] { "Gray: OFF", "Yellow: ON", "Dark red: an error", TutorialSteps.K("B-BUTTON") })
+            StringAssert.Contains(text, body);
+    }
+
+    [Test]
+    public void PackageStep_ExplainsResizingAndLeavingTheBox()
+    {
+        var steps = TutorialSteps.Create();
+        string body = steps[IndexOf(steps, "Make a package")].Body(new TutorialKeys { Break = "B-BUTTON" });
+        StringAssert.Contains("Back", body);
+        StringAssert.Contains("first corner stays", body);
+        StringAssert.Contains($"{TutorialSteps.K("B-BUTTON")} clears the corners", body);
+    }
 
     [Test]
     public void WiringStep_ExplainsHoldingCrouchOnAConstantSignal()
