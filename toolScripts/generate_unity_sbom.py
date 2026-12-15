@@ -14,6 +14,16 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+def project_version(root):
+    """The game's version from Unity's Player settings (Project Settings > Player > Version)."""
+    settings = root / 'ProjectSettings/ProjectSettings.asset'
+    if settings.is_file():
+        match = re.search(r'^\s*bundleVersion:\s*(\S+)\s*$', settings.read_text(encoding='utf-8-sig'), re.MULTILINE)
+        if match:
+            return match.group(1)
+    return 'NOASSERTION'
+
+
 def license_info(cache_dir, package_name, extracted):
     """Return SPDX license expression or a LicenseRef backed by cached license text."""
     folders = sorted(cache_dir.glob(package_name + '@*')) if cache_dir.is_dir() else []
@@ -94,7 +104,7 @@ def main():
                                       'relatedSpdxElement': 'SPDXRef-Package-' + re.sub(r'[^A-Za-z0-9.-]', '-', dep),
                                       'relationshipType': 'DEPENDS_ON'})
     packages.insert(0, {'SPDXID': project_id, 'name': 'Silicon Sandbox (Unity project dependency inventory)',
-                        'downloadLocation': 'NOASSERTION', 'filesAnalyzed': False,
+                        'versionInfo': project_version(root), 'downloadLocation': 'NOASSERTION', 'filesAnalyzed': False,
                         'licenseConcluded': 'NOASSERTION', 'licenseDeclared': 'NOASSERTION',
                         'copyrightText': 'NOASSERTION',
                         'comment': 'Project dependency SBOM, not an inventory of files included in the shipped Windows player.'})

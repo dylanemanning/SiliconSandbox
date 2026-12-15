@@ -147,8 +147,8 @@ public class WireBindingControlsTests : ProjectInputTestFixture
         Assert.That(Find("InteractButton").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("Right Click"));
         Assert.That(Find("SignalVisibilityButton").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("TAB"));
         Canvas.ForceUpdateCanvases();
-        foreach (string name in new[] { "InteractButton", "ManualWireButton", "DeleteWireRunButton",
-            "SignalVisibilityButton", "ResetWireBindingsButton" })
+        foreach (string name in new[] { "InteractButton", "ManualWireButton", "DeleteWireRunButton", "SignalVisibilityButton",
+            "InventorySelectButton", "InventoryQuickSelectButton", "ResetWireBindingsButton" })
         {
             var rect = (RectTransform)Find(name).transform;
             Assert.That(rect.rect.height, Is.GreaterThan(20), name + " must remain usable.");

@@ -386,8 +386,8 @@ public class ControlsKeybindTests
 
         yield return RebindMoveForwardToI(menu);
 
-        Assert.AreEqual(Key.I, KeybindSettings.MoveForward);
         Assert.AreEqual("I", GetMoveForwardLabel(menu).text);
+        Assert.AreEqual(Key.I, KeybindSettings.MoveForward, "A rebinding is saved as soon as it is accepted.");
     }
 
     [UnityTest]

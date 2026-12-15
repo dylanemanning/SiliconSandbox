@@ -22,26 +22,40 @@ public sealed class TutorialKeys
     public string Place = "Right Click", Break = "Left Click", Interact = "Right Click";
     public string ManualWire = "R", DeleteWire = "T";
     public string InventorySelect = "Left Click", InventoryQuickSelect = "Shift + Left Click";
+    /// <summary>
+    /// True when Place and Interact use the same key or mouse button (the default is
+    /// Right Click for both). A Constant Signal is then flipped by that press, so
+    /// wiring to one needs Crouch held.
+    /// </summary>
+    public bool PlaceAlsoInteracts = true;
 
-    /// <summary>The bindings set in Settings > Controls, or the defaults.</summary>
+    /// <summary>
+    /// The bindings set in Settings > Controls, or the defaults. Read again each time
+    /// the panel is drawn, so a control rebound in Settings shows up straight away.
+    /// Any control may be a key or a mouse button, so every one is read as a binding.
+    /// </summary>
     public static TutorialKeys Current() => new TutorialKeys
     {
-        Forward = Format(KeybindSettings.MoveForward),
-        Backward = Format(KeybindSettings.MoveBackward),
-        Left = Format(KeybindSettings.MoveLeft),
-        Right = Format(KeybindSettings.MoveRight),
-        Jump = Format(KeybindSettings.Jump),
-        Crouch = Format(KeybindSettings.FlyDown),
-        Sprint = Format(KeybindSettings.Sprint),
-        Pause = Format(KeybindSettings.Pause),
-        Place = FormatMouseButton(KeybindSettings.PlaceMouseButton),
-        Break = FormatMouseButton(KeybindSettings.BreakMouseButton),
-        Interact = Format(KeybindSettings.InteractBinding),
-        ManualWire = Format(KeybindSettings.ManualWireBinding),
-        DeleteWire = Format(KeybindSettings.DeleteWireRunBinding),
-        InventorySelect = Format(KeybindSettings.InventorySelectBinding),
-        InventoryQuickSelect = Format(KeybindSettings.InventoryQuickSelectBinding),
+        Forward = Of(ControlAction.MoveForward),
+        Backward = Of(ControlAction.MoveBackward),
+        Left = Of(ControlAction.MoveLeft),
+        Right = Of(ControlAction.MoveRight),
+        Jump = Of(ControlAction.Jump),
+        Crouch = Of(ControlAction.Crouch),
+        Sprint = Of(ControlAction.Sprint),
+        Pause = Of(ControlAction.Pause),
+        Place = Of(ControlAction.Place),
+        Break = Of(ControlAction.Break),
+        Interact = Of(ControlAction.Interact),
+        ManualWire = Of(ControlAction.ManualWire),
+        DeleteWire = Of(ControlAction.DeleteWireRun),
+        InventorySelect = Of(ControlAction.InventorySelect),
+        InventoryQuickSelect = Of(ControlAction.InventoryQuickSelect),
+        PlaceAlsoInteracts = KeybindSettings.GetBinding(ControlAction.Place)
+            .SamePrimary(KeybindSettings.GetBinding(ControlAction.Interact)),
     };
+
+    private static string Of(ControlAction action) => Format(KeybindSettings.GetBinding(action));
 
     /// <summary>"LeftShift" reads as "Left Shift", "Digit3" as "3", "Escape" as "Esc".</summary>
     public static string Format(Key key)
@@ -59,12 +73,12 @@ public sealed class TutorialKeys
         return spaced.ToString();
     }
 
-    public static string FormatMouseButton(int button) =>
-        button == 0 ? "Left Click" : button == 1 ? "Right Click" : "Middle Click";
+    /// <summary>"Left Click", "Right Click", "Middle Click", "Mouse Back" or "Mouse Forward".</summary>
+    public static string FormatMouseButton(int button) => WireMouseChord.MouseButtonName(button);
 
     public static string Format(WireMouseChord chord) =>
         (chord.Control ? "Ctrl + " : "") + (chord.Shift ? "Shift + " : "") + (chord.Alt ? "Alt + " : "") +
-        (chord.Key != Key.None ? Format(chord.Key) : FormatMouseButton(chord.MouseButton));
+        (chord.IsMouse ? FormatMouseButton(chord.MouseButton) : Format(chord.Key));
 }
 
 /// <summary>
@@ -249,20 +263,50 @@ public static class TutorialSteps
             Gained(t => t.SourcesPlaced, 1)),
 
         new TutorialStep("Flip the switch",
-            k => $"Look at your Constant Signal and press {K(k.Interact)} to switch it ON and OFF.\n\n" +
-                 $"To place a block against it instead, hold {K(k.Crouch)} while you press {K(k.Place)}.",
+            k => $"Look at your Constant Signal and press {K(k.Interact)} to switch it ON and OFF." +
+                 (k.PlaceAlsoInteracts
+                     ? $"\n\nTo place a block against it instead, hold {K(k.Crouch)} while you press {K(k.Place)}."
+                     : ""),
             Gained(t => t.SourceToggles, 1)),
 
         new TutorialStep("LED",
             k => "Place an LED. It lights up when the signal reaching it is ON.",
             Gained(t => t.LedsPlaced, 1)),
 
+        new TutorialStep("Wiring to a Constant Signal",
+            k => k.PlaceAlsoInteracts
+                ? $"With the Wire selected, {K(k.Place)} on most blocks (an LED, a gate pin, another wire or the ground) " +
+                  "starts or finishes a wire.\n\n" +
+                  $"A Constant Signal is different: {K(k.Place)} also flips its switch (it is the Interact control too), " +
+                  "so pressing it on a Constant Signal turns the signal ON or OFF instead of connecting the wire. " +
+                  "To start or finish a wire on a " +
+                  $"Constant Signal, hold {K(k.Crouch)} while you press {K(k.Place)} on its front or back face.\n\n" +
+                  $"Press {K("Enter")} to continue."
+                : $"With the Wire selected, {K(k.Place)} starts or finishes a wire on any block: an LED, a gate pin, " +
+                  $"another wire, the ground, or the front or back face of a Constant Signal.\n\n" +
+                  $"You flip a Constant Signal with {K(k.Interact)}. Because that is a different control from " +
+                  $"{K(k.Place)}, you don't need to hold {K(k.Crouch)} to wire to one.\n\n" +
+                  $"Press {K("Enter")} to continue."),
+
         new TutorialStep("Connect with a wire",
-            k => $"Select the Wire. Press {K(k.Place)} on the front or back face of your Constant Signal, then " +
-                 "on your LED. The wire finds its own path. Turn the signal ON to light the LED.\n" +
+            k => (k.PlaceAlsoInteracts
+                     ? $"Select the Wire. Hold {K(k.Crouch)} and press {K(k.Place)} on the front or back face of your " +
+                       $"Constant Signal, then let go of {K(k.Crouch)} and press {K(k.Place)} on your LED. "
+                     : $"Select the Wire. Press {K(k.Place)} on the front or back face of your Constant Signal, then " +
+                       "on your LED. ") +
+                 "The wire finds its own path. Turn the signal ON to light the LED.\n" +
                  "• Start on an existing wire to branch off it.\n" +
-                 $"• {K("Esc")} or {K(k.Break)} cancels a wire you have started.",
+                 $"• {K(k.Pause)} or {K(k.Break)} cancels a wire you have started.",
             (now, start) => now.PlayerLedLit),
+
+        new TutorialStep("Wire colors",
+            k => "A wire's color shows the signal on it:\n" +
+                 "• Gray: OFF.\n" +
+                 "• Green: ON.\n" +
+                 "• Dark red: an error. Two sources or gate outputs are driving the same wire, so the wire can't " +
+                 "tell which signal to carry. Give each one its own wire and join them through a gate such as OR or AND.\n\n" +
+                 $"Break a wire with {K(k.Break)}, just like any other block.\n\n" +
+                 $"Press {K("Enter")} to continue."),
 
         new TutorialStep("Lay a straight wire",
             k => $"With the Wire selected, look at a block face, hold {K(k.ManualWire)} and turn to sweep " +
@@ -299,7 +343,10 @@ public static class TutorialSteps
             k => $"With the wand, press {K(k.Place)} on one corner of a circuit and then on the opposite corner. " +
                  "Try one gate from the row with its wires, leaving its switches and LED outside the box.\n\n" +
                  "In the window that opens, name the package, rename or move its pins, and choose Create package. " +
-                 $"The new block appears in your inventory. {K(k.Break)} clears a corner you picked.",
+                 "The new block appears in your inventory.\n" +
+                 "• Box not right? Choose Back instead: the window closes and your first corner stays, so pick a " +
+                 "different second corner to resize the box.\n" +
+                 $"• {K(k.Break)} clears the corners you picked, to stop packaging.",
             Gained(t => t.PackagesCreated, 1)),
 
         new TutorialStep("Pause menu",

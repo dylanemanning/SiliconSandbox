@@ -48,7 +48,7 @@ public class WireBindingsTests
     public void DuplicateActionRejectedWithoutChangingEitherBinding()
     {
         Assert.That(KeybindSettings.TrySetWireBinding(true, KeybindSettings.DeleteWireRunBinding, out string error), Is.False);
-        Assert.That(error, Does.Contain("different"));
+        Assert.That(error, Does.Contain("already used by Delete wire run"));
         Assert.That(KeybindSettings.ManualWireBinding.Equals(KeybindSettings.DefaultManualWire), Is.True);
     }
 
@@ -133,7 +133,7 @@ public class WireBindingsTests
             var middle = new WireMouseChord { MouseButton = 2 };
             Assert.That(KeybindSettings.TrySetWireBinding(true, middle, out _), Is.True);
             Assert.That(KeybindSettings.TrySetMouseButton("Keybind.PlaceMouseButton", 2, out string error), Is.False);
-            Assert.That(error, Does.Contain("wire action"));
+            Assert.That(error, Does.Contain("Manual wire"));
             Assert.That(KeybindSettings.PlaceMouseButton, Is.EqualTo(1));
             Assert.That(KeybindSettings.ManualWireBinding.Equals(middle), Is.True);
             Assert.That(KeybindSettings.TrySetMouseButton("Keybind.PlaceMouseButton", 0, out _), Is.False);
