@@ -39,7 +39,7 @@ public class TutorialTests
                      "look around", "Walk", "jump", "run", "crouch", "flying", "hotbar", "inventory",
                      "Building Block", "breaks", "Constant Signal", "LED", "Wire", "straight row", "Delete",
                      "gate", "Clock", "Packaging wand", "package", "pause menu", "tick speed", "Settings",
-                     "Backups", "Save & Exit",
+                     "Backups", "Save & Exit", "Gray", "Green", "error", "Back",
                  })
             StringAssert.Contains(topic.ToLowerInvariant(), all.ToLowerInvariant());
     }
@@ -70,6 +70,126 @@ public class TutorialTests
     {
         Assert.That(TutorialKeys.Format(new WireMouseChord { MouseButton = 0, Shift = true }), Is.EqualTo("Shift + Left Click"));
         Assert.That(TutorialKeys.Format(new WireMouseChord { Key = Key.R }), Is.EqualTo("R"));
+        Assert.That(TutorialKeys.Format(new WireMouseChord { MouseButton = 3 }), Is.EqualTo("Mouse Back"));
+        Assert.That(TutorialKeys.Format(new WireMouseChord { MouseButton = 4 }), Is.EqualTo("Mouse Forward"));
+    }
+
+    private static readonly string[] KeybindPreferences =
+    {
+        "Keybind.MoveForward", "Keybind.MoveBackward", "Keybind.MoveLeft", "Keybind.MoveRight",
+        "Keybind.Jump", "Keybind.FlyDown", "Keybind.Sprint", "Keybind.Pause", "Keybind.SignalVisibility",
+        "Keybind.PlaceMouseButton", "Keybind.BreakMouseButton",
+        KeybindSettings.InteractBindingPreference, KeybindSettings.ManualWirePreference,
+        KeybindSettings.DeleteWireRunPreference, KeybindSettings.InventorySelectPreference,
+        KeybindSettings.InventoryQuickSelectPreference,
+    };
+
+    /// <summary>Runs <paramref name="test"/> with default controls, then puts the player's own back.</summary>
+    private static void WithDefaultBindings(System.Action test)
+    {
+        var saved = new Dictionary<string, object>();
+        foreach (string preference in KeybindPreferences)
+        foreach (string key in new[] { preference, preference + "Binding" })
+        {
+            if (!PlayerPrefs.HasKey(key)) continue;
+            const string missing = "\u0000";
+            string text = PlayerPrefs.GetString(key, missing);
+            saved[key] = text != missing ? (object)text : PlayerPrefs.GetInt(key);
+            PlayerPrefs.DeleteKey(key);
+        }
+        try { test(); }
+        finally
+        {
+            foreach (string preference in KeybindPreferences)
+            {
+                PlayerPrefs.DeleteKey(preference);
+                PlayerPrefs.DeleteKey(preference + "Binding");
+            }
+            foreach (var pair in saved)
+            {
+                if (pair.Value is string text) PlayerPrefs.SetString(pair.Key, text);
+                else PlayerPrefs.SetInt(pair.Key, (int)pair.Value);
+            }
+            PlayerPrefs.Save();
+        }
+    }
+
+    [Test]
+    public void Keys_DefaultControlsNeedCrouchToWireAConstantSignal() => WithDefaultBindings(() =>
+    {
+        TutorialKeys keys = TutorialKeys.Current();
+        Assert.That(keys.Place, Is.EqualTo("Right Click"));
+        Assert.That(keys.Interact, Is.EqualTo("Right Click"));
+        Assert.That(keys.Crouch, Is.EqualTo("Left Shift"));
+        Assert.That(keys.PlaceAlsoInteracts, Is.True);
+    });
+
+    [Test]
+    public void Keys_FollowControlsReboundToAnyKeyOrMouseButton() => WithDefaultBindings(() =>
+    {
+        var draft = new KeybindDraft();
+        Assert.That(draft.TrySet(ControlAction.Place, new WireMouseChord { Key = Key.F }, out string error), Is.True, error);
+        Assert.That(draft.TrySet(ControlAction.Break, new WireMouseChord { MouseButton = 4 }, out error), Is.True, error);
+        Assert.That(draft.TrySet(ControlAction.Jump, new WireMouseChord { MouseButton = 3 }, out error), Is.True, error);
+        Assert.That(draft.TrySet(ControlAction.Crouch, new WireMouseChord { Key = Key.C }, out error), Is.True, error);
+        draft.Save();
+
+        TutorialKeys keys = TutorialKeys.Current();
+        Assert.That(keys.Place, Is.EqualTo("F"));
+        Assert.That(keys.Break, Is.EqualTo("Mouse Forward"));
+        Assert.That(keys.Jump, Is.EqualTo("Mouse Back"));
+        Assert.That(keys.Crouch, Is.EqualTo("C"));
+        Assert.That(keys.PlaceAlsoInteracts, Is.False, "Place on F no longer flips a Constant Signal.");
+
+        var steps = TutorialSteps.Create();
+        StringAssert.Contains(TutorialSteps.K("F"), steps[IndexOf(steps, "Place a block")].Body(keys));
+        StringAssert.Contains(TutorialSteps.K("Mouse Forward"), steps[IndexOf(steps, "Break a block")].Body(keys));
+        StringAssert.Contains(TutorialSteps.K("Mouse Back"), steps[IndexOf(steps, "Jump")].Body(keys));
+    });
+
+    [Test]
+    public void WireColorsStep_ExplainsOffOnAndErrorWires()
+    {
+        var steps = TutorialSteps.Create();
+        int colors = IndexOf(steps, "Wire colors");
+        Assert.That(colors, Is.GreaterThan(IndexOf(steps, "Connect with a wire")));
+        Assert.That(steps[colors].IsInfo, Is.True);
+        string body = steps[colors].Body(new TutorialKeys { Break = "B-BUTTON" });
+        foreach (string text in new[] { "Gray: OFF", "Green: ON", "Dark red: an error", TutorialSteps.K("B-BUTTON") })
+            StringAssert.Contains(text, body);
+    }
+
+    [Test]
+    public void PackageStep_ExplainsResizingAndLeavingTheBox()
+    {
+        var steps = TutorialSteps.Create();
+        string body = steps[IndexOf(steps, "Make a package")].Body(new TutorialKeys { Break = "B-BUTTON" });
+        StringAssert.Contains("Back", body);
+        StringAssert.Contains("first corner stays", body);
+        StringAssert.Contains($"{TutorialSteps.K("B-BUTTON")} clears the corners", body);
+    }
+
+    [Test]
+    public void WiringStep_ExplainsHoldingCrouchOnAConstantSignal()
+    {
+        var steps = TutorialSteps.Create();
+        int wiring = IndexOf(steps, "Wiring to a Constant Signal");
+        Assert.That(wiring, Is.GreaterThan(IndexOf(steps, "LED")));
+        Assert.That(wiring, Is.LessThan(IndexOf(steps, "Connect with a wire")));
+        Assert.That(steps[wiring].IsInfo, Is.True);
+
+        var shared = new TutorialKeys { Place = "P-BUTTON", Interact = "P-BUTTON", Crouch = "C-KEY", PlaceAlsoInteracts = true };
+        string body = steps[wiring].Body(shared);
+        StringAssert.Contains($"hold {TutorialSteps.K("C-KEY")} while you press {TutorialSteps.K("P-BUTTON")}", body);
+        StringAssert.Contains("LED", body, "It names a block that needs no Crouch.");
+        StringAssert.Contains($"Hold {TutorialSteps.K("C-KEY")}", steps[IndexOf(steps, "Connect with a wire")].Body(shared));
+
+        var separate = new TutorialKeys { Place = "P-BUTTON", Interact = "I-KEY", Crouch = "C-KEY", PlaceAlsoInteracts = false };
+        body = steps[wiring].Body(separate);
+        StringAssert.Contains("don't need to hold", body);
+        StringAssert.Contains(TutorialSteps.K("I-KEY"), body);
+        StringAssert.DoesNotContain($"Hold {TutorialSteps.K("C-KEY")}",
+            steps[IndexOf(steps, "Connect with a wire")].Body(separate));
     }
 
     [Test]
