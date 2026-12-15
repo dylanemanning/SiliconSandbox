@@ -340,8 +340,27 @@ jobs:
             echo "eligible=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Download game builds
+        if: steps.release_check.outputs.eligible == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: SiliconSandbox-${{ github.run_number }}-*
+          path: release-artifacts
+
+      - name: Package game builds
+        if: steps.release_check.outputs.eligible == 'true'
+        run: bash toolScripts/package_release_builds.sh release-artifacts "$GITHUB_REF_NAME" release-assets
+
+      # A release created by hand on GitHub before the tag's run finishes is
+      # kept; the run attaches the builds to it instead of failing.
       - name: Create GitHub Release
         if: steps.release_check.outputs.eligible == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::notice::Release $GITHUB_REF_NAME already exists; attaching the game builds to it."
+            gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag release-assets/*
+          fi
