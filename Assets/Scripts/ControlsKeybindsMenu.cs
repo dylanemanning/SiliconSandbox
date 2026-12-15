@@ -140,7 +140,8 @@ public class ControlsKeybindsMenu : MonoBehaviour
         bindingButtons[ControlAction.InventorySelect] = AddRow("InventorySelectRow", "Inventory select (double-click / drag)", "InventorySelectButton");
         bindingButtons[ControlAction.InventoryQuickSelect] = AddRow("InventoryQuickSelectRow", "Inventory quick select", "InventoryQuickSelectButton");
         resetWireButton = AddRow("ResetWireBindingsRow", "Wire and inventory controls", "ResetWireBindingsButton");
-        SetRowCaption(downButton, "Flight (double-tap Jump to toggle)");
+        SetRowCaption(bindingButtons[ControlAction.Jump], "Jump / Fly (Double Tap)");
+        SetRowCaption(downButton, "Descend while flying");
 
         foreach (Button bindingButton in bindingButtons.Values) FitRow(bindingButton);
         FitRow(resetWireButton);

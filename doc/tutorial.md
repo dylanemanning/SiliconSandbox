@@ -47,6 +47,7 @@ These are the default controls. You can change most of them in the pause menu un
 | Switch a Constant Signal on or off | 'Right Click' on it |
 | Place a block against a Constant Signal | 'Left Shift' + 'Right Click' |
 | Connect a wire | with Wire selected, 'Right Click' a pin, then 'Right Click' another pin |
+| Connect a wire to a Constant Signal | with Wire selected, hold 'Left Shift' and 'Right Click' its front or back face |
 | Place a straight row of wire | with Wire selected, hold 'R' and sweep along the row |
 | Delete a wire run | 'T' while looking at the wire |
 | Cancel a wire you have started | 'Esc' or 'Left Click' |
@@ -93,8 +94,9 @@ Select "Tutorial" on the main menu to open a practice world with a step-by-step 
 
 ### Step 6: Connect the parts with wires
 1. Press '2' to select the Wire.
-2. Look at one of the pins on one of the Constant Signal blocks you placed and press 'Right Click'. The face of the block will highlight to signify that you selected it.
-3. Turn around and press 'Right Click' a second time on one of the input pins of the AND gate block (there are two input pins on its back). The wire finds its own path between the two pins.
+2. Look at one of the pins on one of the Constant Signal blocks you placed, hold 'Left Shift' and press 'Right Click'. The face of the block will highlight to signify that you selected it.
+    - 'Right Click' on its own would switch the Constant Signal on or off instead, because 'Right Click' is also the control that flips it. Holding 'Left Shift' tells the game you are connecting a wire. Other blocks, such as gates and LEDs, don't need 'Left Shift'.
+3. Let go of 'Left Shift', turn around and press 'Right Click' a second time on one of the input pins of the AND gate block (there are two input pins on its back). The wire finds its own path between the two pins.
 4. Repeat steps 2 and 3 for the second Constant Signal block and the second AND gate pin.
 
 ### Step 7: Place an LED and wire it to the gate output

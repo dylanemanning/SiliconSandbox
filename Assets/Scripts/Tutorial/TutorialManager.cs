@@ -200,9 +200,9 @@ public class TutorialManager : MonoBehaviour
             float horizontal = new Vector2(moved.x, moved.z).magnitude;
             if (!player.IsFlying && horizontal < 1f) Tracker.WalkDistance += horizontal;
             if (player.IsFlying && moved.y > 0f && moved.y < 1f) Tracker.FlightClimb += moved.y;
-            if (!player.IsFlying && KeybindSettings.WasPressedThisFrame(KeybindSettings.Jump)) Tracker.Jumps++;
-            if (!player.IsFlying && KeybindSettings.IsPressed(KeybindSettings.Sprint) &&
-                KeybindSettings.IsPressed(KeybindSettings.MoveForward)) Tracker.SprintSeconds += Time.deltaTime;
+            if (!player.IsFlying && KeybindSettings.WasPressedThisFrame(ControlAction.Jump)) Tracker.Jumps++;
+            if (!player.IsFlying && KeybindSettings.IsHeld(ControlAction.Sprint) &&
+                KeybindSettings.IsHeld(ControlAction.MoveForward)) Tracker.SprintSeconds += Time.deltaTime;
             if (player.IsCrouching) Tracker.CrouchSeconds += Time.deltaTime;
         }
 
