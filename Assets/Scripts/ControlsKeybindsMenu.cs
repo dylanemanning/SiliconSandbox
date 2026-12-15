@@ -141,7 +141,7 @@ public class ControlsKeybindsMenu : MonoBehaviour
         bindingButtons[ControlAction.InventoryQuickSelect] = AddRow("InventoryQuickSelectRow", "Inventory quick select", "InventoryQuickSelectButton");
         resetWireButton = AddRow("ResetWireBindingsRow", "Wire and inventory controls", "ResetWireBindingsButton");
         SetRowCaption(bindingButtons[ControlAction.Jump], "Jump / Fly (Double Tap)");
-        SetRowCaption(downButton, "Descend while flying");
+        SetRowCaption(downButton, "Crouch / Descend while flying");
 
         foreach (Button bindingButton in bindingButtons.Values) FitRow(bindingButton);
         FitRow(resetWireButton);
