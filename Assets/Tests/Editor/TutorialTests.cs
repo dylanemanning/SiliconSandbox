@@ -39,7 +39,7 @@ public class TutorialTests
                      "look around", "Walk", "jump", "run", "crouch", "flying", "hotbar", "inventory",
                      "Building Block", "breaks", "Constant Signal", "LED", "Wire", "straight row", "Delete",
                      "gate", "Clock", "Packaging wand", "package", "pause menu", "tick speed", "Settings",
-                     "Backups", "Save & Exit", "Gray", "Yellow", "error", "Back",
+                     "Backups", "Save & Exit", "Gray", "Green", "error", "Back",
                  })
             StringAssert.Contains(topic.ToLowerInvariant(), all.ToLowerInvariant());
     }
@@ -155,7 +155,7 @@ public class TutorialTests
         Assert.That(colors, Is.GreaterThan(IndexOf(steps, "Connect with a wire")));
         Assert.That(steps[colors].IsInfo, Is.True);
         string body = steps[colors].Body(new TutorialKeys { Break = "B-BUTTON" });
-        foreach (string text in new[] { "Gray: OFF", "Yellow: ON", "Dark red: an error", TutorialSteps.K("B-BUTTON") })
+        foreach (string text in new[] { "Gray: OFF", "Green: ON", "Dark red: an error", TutorialSteps.K("B-BUTTON") })
             StringAssert.Contains(text, body);
     }
 

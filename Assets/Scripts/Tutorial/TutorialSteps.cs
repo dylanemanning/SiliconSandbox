@@ -302,7 +302,7 @@ public static class TutorialSteps
         new TutorialStep("Wire colors",
             k => "A wire's color shows the signal on it:\n" +
                  "• Gray: OFF.\n" +
-                 "• Yellow: ON.\n" +
+                 "• Green: ON.\n" +
                  "• Dark red: an error. Two sources or gate outputs are driving the same wire, so the wire can't " +
                  "tell which signal to carry. Give each one its own wire and join them through a gate such as OR or AND.\n\n" +
                  $"Break a wire with {K(k.Break)}, just like any other block.\n\n" +
